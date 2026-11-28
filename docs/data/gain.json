@@ -1,15 +1,15 @@
 ﻿{
-    "generated_at":  "2026-11-28T16:19:12Z",
+    "generated_at":  "2026-11-28T17:19:10Z",
     "stk":  {
-                "bytes_avoided":  259300084,
+                "bytes_avoided":  259338764,
                 "caveat":  "gross bytes avoided, estimated at bytes/4; follow-up reads and overhead are excluded, so net token savings are unmeasured",
-                "clamps":  6161,
+                "clamps":  6163,
                 "clients":  {
                                 "claude":  {
-                                               "bytes_avoided":  180913280,
-                                               "clamps":  4528,
+                                               "bytes_avoided":  180951960,
+                                               "clamps":  4530,
                                                "dup_hits":  299,
-                                               "est_tokens":  45228320
+                                               "est_tokens":  45237990
                                            },
                                 "codex":  {
                                               "bytes_avoided":  34419268,
@@ -764,18 +764,18 @@
                                  "dup_hits":  0
                              },
                              {
-                                 "bytes_avoided":  1410419,
-                                 "clamps":  38,
+                                 "bytes_avoided":  1449099,
+                                 "clamps":  40,
                                  "date":  "2026-11-28",
                                  "dup_hits":  0
                              }
                          ],
                 "dup_hits":  650,
-                "est_tokens":  64825021
+                "est_tokens":  64834691
             },
     "rtk":  {
-                "commands":  685456,
-                "tokens_saved":  "1006.6M",
+                "commands":  686303,
+                "tokens_saved":  "1007.8M",
                 "reduction":  "49.8%",
                 "source":  "rtk gain (RTK\u0027s own accounting)"
             }
