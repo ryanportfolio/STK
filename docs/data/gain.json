@@ -1,15 +1,15 @@
 ﻿{
-    "generated_at":  "2026-11-28T20:19:09Z",
+    "generated_at":  "2026-11-28T21:19:10Z",
     "stk":  {
-                "bytes_avoided":  259592563,
+                "bytes_avoided":  259623030,
                 "caveat":  "gross bytes avoided, estimated at bytes/4; follow-up reads and overhead are excluded, so net token savings are unmeasured",
-                "clamps":  6174,
+                "clamps":  6175,
                 "clients":  {
                                 "claude":  {
-                                               "bytes_avoided":  181205759,
-                                               "clamps":  4541,
+                                               "bytes_avoided":  181236226,
+                                               "clamps":  4542,
                                                "dup_hits":  299,
-                                               "est_tokens":  45301439
+                                               "est_tokens":  45309056
                                            },
                                 "codex":  {
                                               "bytes_avoided":  34419268,
@@ -764,17 +764,17 @@
                                  "dup_hits":  0
                              },
                              {
-                                 "bytes_avoided":  1702898,
-                                 "clamps":  51,
+                                 "bytes_avoided":  1733365,
+                                 "clamps":  52,
                                  "date":  "2026-11-28",
                                  "dup_hits":  0
                              }
                          ],
                 "dup_hits":  650,
-                "est_tokens":  64898140
+                "est_tokens":  64905757
             },
     "rtk":  {
-                "commands":  687457,
+                "commands":  687670,
                 "tokens_saved":  "1009.3M",
                 "reduction":  "49.8%",
                 "source":  "rtk gain (RTK\u0027s own accounting)"
