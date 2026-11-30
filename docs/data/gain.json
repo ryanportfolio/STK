@@ -1,15 +1,15 @@
 ﻿{
-    "generated_at":  "2026-11-30T00:19:10Z",
+    "generated_at":  "2026-11-30T01:19:20Z",
     "stk":  {
-                "bytes_avoided":  260169191,
+                "bytes_avoided":  260243321,
                 "caveat":  "gross bytes avoided, estimated at bytes/4; follow-up reads and overhead are excluded, so net token savings are unmeasured",
-                "clamps":  6186,
+                "clamps":  6187,
                 "clients":  {
                                 "claude":  {
-                                               "bytes_avoided":  181782387,
-                                               "clamps":  4553,
+                                               "bytes_avoided":  181856517,
+                                               "clamps":  4554,
                                                "dup_hits":  299,
-                                               "est_tokens":  45445596
+                                               "est_tokens":  45464129
                                            },
                                 "codex":  {
                                               "bytes_avoided":  34419268,
@@ -774,13 +774,19 @@
                                  "clamps":  11,
                                  "date":  "2026-11-29",
                                  "dup_hits":  0
+                             },
+                             {
+                                 "bytes_avoided":  74130,
+                                 "clamps":  1,
+                                 "date":  "2026-11-30",
+                                 "dup_hits":  0
                              }
                          ],
                 "dup_hits":  650,
-                "est_tokens":  65042297
+                "est_tokens":  65060830
             },
     "rtk":  {
-                "commands":  690529,
+                "commands":  690618,
                 "tokens_saved":  "993.4M",
                 "reduction":  "49.6%",
                 "source":  "rtk gain (RTK\u0027s own accounting)"
