@@ -1,15 +1,15 @@
 ﻿{
-    "generated_at":  "2026-12-01T17:19:09Z",
+    "generated_at":  "2026-12-01T18:19:03Z",
     "stk":  {
-                "bytes_avoided":  261028818,
+                "bytes_avoided":  261084825,
                 "caveat":  "gross bytes avoided, estimated at bytes/4; follow-up reads and overhead are excluded, so net token savings are unmeasured",
-                "clamps":  6207,
+                "clamps":  6209,
                 "clients":  {
                                 "claude":  {
-                                               "bytes_avoided":  182642014,
-                                               "clamps":  4574,
+                                               "bytes_avoided":  182698021,
+                                               "clamps":  4576,
                                                "dup_hits":  299,
-                                               "est_tokens":  45660503
+                                               "est_tokens":  45674505
                                            },
                                 "codex":  {
                                               "bytes_avoided":  34419268,
@@ -782,19 +782,19 @@
                                  "dup_hits":  0
                              },
                              {
-                                 "bytes_avoided":  785497,
-                                 "clamps":  20,
+                                 "bytes_avoided":  841504,
+                                 "clamps":  22,
                                  "date":  "2026-12-01",
                                  "dup_hits":  0
                              }
                          ],
                 "dup_hits":  650,
-                "est_tokens":  65257204
+                "est_tokens":  65271206
             },
     "rtk":  {
-                "commands":  690583,
+                "commands":  690627,
                 "tokens_saved":  "992.1M",
-                "reduction":  "49.7%",
+                "reduction":  "49.8%",
                 "source":  "rtk gain (RTK\u0027s own accounting)"
             }
 }
