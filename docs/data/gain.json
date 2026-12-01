@@ -1,15 +1,15 @@
 ﻿{
-    "generated_at":  "2026-12-01T13:19:02Z",
+    "generated_at":  "2026-12-01T14:19:02Z",
     "stk":  {
-                "bytes_avoided":  260947201,
+                "bytes_avoided":  261028818,
                 "caveat":  "gross bytes avoided, estimated at bytes/4; follow-up reads and overhead are excluded, so net token savings are unmeasured",
-                "clamps":  6205,
+                "clamps":  6207,
                 "clients":  {
                                 "claude":  {
-                                               "bytes_avoided":  182560397,
-                                               "clamps":  4572,
+                                               "bytes_avoided":  182642014,
+                                               "clamps":  4574,
                                                "dup_hits":  299,
-                                               "est_tokens":  45640099
+                                               "est_tokens":  45660503
                                            },
                                 "codex":  {
                                               "bytes_avoided":  34419268,
@@ -782,17 +782,17 @@
                                  "dup_hits":  0
                              },
                              {
-                                 "bytes_avoided":  703880,
-                                 "clamps":  18,
+                                 "bytes_avoided":  785497,
+                                 "clamps":  20,
                                  "date":  "2026-12-01",
                                  "dup_hits":  0
                              }
                          ],
                 "dup_hits":  650,
-                "est_tokens":  65236800
+                "est_tokens":  65257204
             },
     "rtk":  {
-                "commands":  690336,
+                "commands":  690369,
                 "tokens_saved":  "991.8M",
                 "reduction":  "49.8%",
                 "source":  "rtk gain (RTK\u0027s own accounting)"
