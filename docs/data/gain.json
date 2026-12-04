@@ -1,15 +1,15 @@
 ﻿{
-    "generated_at":  "2026-12-04T03:19:19Z",
+    "generated_at":  "2026-12-04T04:19:09Z",
     "stk":  {
-                "bytes_avoided":  261911742,
+                "bytes_avoided":  262141597,
                 "caveat":  "gross bytes avoided, estimated at bytes/4; follow-up reads and overhead are excluded, so net token savings are unmeasured",
-                "clamps":  6233,
+                "clamps":  6238,
                 "clients":  {
                                 "claude":  {
-                                               "bytes_avoided":  183524938,
-                                               "clamps":  4600,
+                                               "bytes_avoided":  183754793,
+                                               "clamps":  4605,
                                                "dup_hits":  299,
-                                               "est_tokens":  45881234
+                                               "est_tokens":  45938698
                                            },
                                 "codex":  {
                                               "bytes_avoided":  34419268,
@@ -794,17 +794,17 @@
                                  "dup_hits":  0
                              },
                              {
-                                 "bytes_avoided":  113844,
-                                 "clamps":  3,
+                                 "bytes_avoided":  343699,
+                                 "clamps":  8,
                                  "date":  "2026-12-04",
                                  "dup_hits":  0
                              }
                          ],
                 "dup_hits":  650,
-                "est_tokens":  65477935
+                "est_tokens":  65535399
             },
     "rtk":  {
-                "commands":  688831,
+                "commands":  688962,
                 "tokens_saved":  "985.3M",
                 "reduction":  "49.7%",
                 "source":  "rtk gain (RTK\u0027s own accounting)"
