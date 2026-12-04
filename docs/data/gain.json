@@ -1,5 +1,5 @@
 ﻿{
-    "generated_at":  "2026-12-03T23:19:08Z",
+    "generated_at":  "2026-12-04T00:19:08Z",
     "stk":  {
                 "bytes_avoided":  261797898,
                 "caveat":  "gross bytes avoided, estimated at bytes/4; follow-up reads and overhead are excluded, so net token savings are unmeasured",
@@ -798,9 +798,9 @@
                 "est_tokens":  65449474
             },
     "rtk":  {
-                "commands":  688419,
-                "tokens_saved":  "985.1M",
-                "reduction":  "49.8%",
+                "commands":  688744,
+                "tokens_saved":  "985.2M",
+                "reduction":  "49.7%",
                 "source":  "rtk gain (RTK\u0027s own accounting)"
             }
 }
