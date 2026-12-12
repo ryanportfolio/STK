@@ -1,9 +1,9 @@
 ﻿{
-    "generated_at":  "2026-12-12T02:19:08Z",
+    "generated_at":  "2026-12-12T03:19:08Z",
     "stk":  {
-                "bytes_avoided":  265907989,
+                "bytes_avoided":  265956899,
                 "caveat":  "gross bytes avoided, estimated at bytes/4; follow-up reads and overhead are excluded, so net token savings are unmeasured",
-                "clamps":  6355,
+                "clamps":  6356,
                 "clients":  {
                                 "claude":  {
                                                "bytes_avoided":  187521185,
@@ -12,10 +12,10 @@
                                                "est_tokens":  46880296
                                            },
                                 "codex":  {
-                                              "bytes_avoided":  34419268,
-                                              "clamps":  788,
+                                              "bytes_avoided":  34468178,
+                                              "clamps":  789,
                                               "dup_hits":  0,
-                                              "est_tokens":  8604817
+                                              "est_tokens":  8617044
                                           },
                                 "legacy":  {
                                                "bytes_avoided":  43967536,
@@ -842,14 +842,14 @@
                                  "dup_hits":  0
                              },
                              {
-                                 "bytes_avoided":  59181,
-                                 "clamps":  2,
+                                 "bytes_avoided":  108091,
+                                 "clamps":  3,
                                  "date":  "2026-12-12",
                                  "dup_hits":  0
                              }
                          ],
                 "dup_hits":  650,
-                "est_tokens":  66476997
+                "est_tokens":  66489224
             },
     "rtk":  null
 }
