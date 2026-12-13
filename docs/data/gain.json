@@ -1,15 +1,15 @@
 ﻿{
-    "generated_at":  "2026-12-13T06:19:08Z",
+    "generated_at":  "2026-12-13T07:19:09Z",
     "stk":  {
-                "bytes_avoided":  266148130,
+                "bytes_avoided":  266194719,
                 "caveat":  "gross bytes avoided, estimated at bytes/4; follow-up reads and overhead are excluded, so net token savings are unmeasured",
-                "clamps":  6364,
+                "clamps":  6365,
                 "clients":  {
                                 "claude":  {
-                                               "bytes_avoided":  187671060,
-                                               "clamps":  4728,
+                                               "bytes_avoided":  187717649,
+                                               "clamps":  4729,
                                                "dup_hits":  299,
-                                               "est_tokens":  46917765
+                                               "est_tokens":  46929412
                                            },
                                 "codex":  {
                                               "bytes_avoided":  34509534,
@@ -846,10 +846,16 @@
                                  "clamps":  11,
                                  "date":  "2026-12-12",
                                  "dup_hits":  0
+                             },
+                             {
+                                 "bytes_avoided":  46589,
+                                 "clamps":  1,
+                                 "date":  "2026-12-13",
+                                 "dup_hits":  0
                              }
                          ],
                 "dup_hits":  650,
-                "est_tokens":  66537032
+                "est_tokens":  66548679
             },
     "rtk":  null
 }
