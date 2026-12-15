@@ -79,13 +79,22 @@ exclude           = ["*.lock"] # globs that always pass through untouched
 
 ## Honest limitations
 
-Both hooks write to the same local stats store. `stk gain --json` includes combined totals and `clients.claude`, `clients.codex`, and `clients.legacy` totals. Older records without client tags remain unattributed; they are never reassigned. The site publisher uses this JSON directly.
+Both hooks write to the same local stats store. `stk gain --json` includes combined totals and `clients.claude`, `clients.codex`, and `clients.legacy` totals. Older records without client tags remain unattributed; they are never reassigned.
 
 STK reports **bytes avoided**: the file bytes it kept out of context minus the small outline it sent. That number is real, but read it as an **upper bound**. Here is what it does not capture:
 
 - Net session savings remain unmeasured. Follow-up reads cost tokens and can reduce or erase the bytes avoided.
 - Claude coverage is the native `Read` tool; Codex coverage is the conservative command subset above. Other command output remains [RTK](https://github.com/rtk-ai/rtk)'s job.
 - Stats cover hook decisions. Direct `stk read` calls and follow-up range reads are not counted.
+
+### The figures on the public page
+
+The page shows percentages, not token or byte totals: totals from one person's sessions say nothing about yours. `scripts/publish-stats.ps1` writes them to `docs/data/gain.json`. All are estimates from one person's sessions.
+
+- **Outline size** (`outline.reduction_median`): the median of `1 - sent_bytes / file_bytes` over the clamp records in `stats.jsonl`, with an outline larger than its file counted as 0. `outline.under_32kb_share` is the share of those clamps that hit a file under 32 KB.
+- **What stays out in the end** (`read_back.kept_out_mean`): per clamp, `1` minus the share of the file's lines the agent read back afterwards, minus the outline's share of the file; then the mean. A clamp followed by a full read-back counts below zero. `read_back.read_most_back_share` is the share of clamps where the agent read 60% or more of the file back. Both are worked out from Claude Code transcripts by [savetokens.tips](https://savetokens.tips/) and copied from its public snapshot; STK does not read transcripts, and Codex sessions are not covered.
+
+None of these is a saving on the bill. Nobody has measured STK's effect on the bill, and none of the figures counts the extra turn a clamp costs.
 
 ## Build and test
 

@@ -1,0 +1,139 @@
+{
+ "file": "docs/scene.js",
+ "command": "stk outline docs/scene.js",
+ "threshold_bytes": 16384,
+ "bytes": 27574,
+ "size": "26.9 KiB",
+ "lines": 729,
+ "sha256": "85677a76979fe3b0274495f29cc38b25327eda16d8405f3c7ce1c528a7419cca",
+ "outline": [
+  {
+   "line": 7,
+   "text": "export const LINE_PITCH = 2.1; // line height, in character widths"
+  },
+  {
+   "line": 8,
+   "text": "export const GUTTER = 6; // four digits of line number and two spaces"
+  },
+  {
+   "line": 9,
+   "text": "export const TEXT_COLS = 78; // no line of this file is longer"
+  },
+  {
+   "line": 14,
+   "text": "export const VERT = `#version 300 es"
+  },
+  {
+   "line": 20,
+   "text": "export const FRAG_HEAD = `#version 300 es"
+  },
+  {
+   "line": 71,
+   "text": "export const FRAG_GLYPH = `"
+  },
+  {
+   "line": 109,
+   "text": "export const FRAG_LIGHT = `"
+  },
+  {
+   "line": 130,
+   "text": "export const FRAG_SHEET = `"
+  },
+  {
+   "line": 224,
+   "text": "export const FRAG_DESK = `"
+  },
+  {
+   "line": 307,
+   "text": "export const FRAG_MAIN = `"
+  },
+  {
+   "line": 337,
+   "text": "export const FRAG = ["
+  },
+  {
+   "line": 341,
+   "text": "function mulberry(seed)"
+  },
+  {
+   "line": 352,
+   "text": "function boxBlur(a, w, h, r, wrap)"
+  },
+  {
+   "line": 375,
+   "text": "export function packRelief(alpha, w, h, tightR, wideR)"
+  },
+  {
+   "line": 398,
+   "text": "export function buildAtlas(family)"
+  },
+  {
+   "line": 435,
+   "text": "export function buildPaper(size, seed)"
+  },
+  {
+   "line": 491,
+   "text": "export function sheetLayout(lines, pages)"
+  },
+  {
+   "line": 501,
+   "text": "export function deskPeriod(px)"
+  },
+  {
+   "line": 506,
+   "text": "export function buildTextMap(lines)"
+  },
+  {
+   "line": 523,
+   "text": "export function inkPlan(marks, lineCount, share, firstNear)"
+  },
+  {
+   "line": 581,
+   "text": "function compile(gl, type, source)"
+  },
+  {
+   "line": 588,
+   "text": "function texture(gl, unit, format, size, data, filter, wrap)"
+  },
+  {
+   "line": 607,
+   "text": "export function createScene(canvas)"
+  },
+  {
+   "line": 631,
+   "text": "  function ready()"
+  },
+  {
+   "line": 657,
+   "text": "  function setGlyphs(family)"
+  },
+  {
+   "line": 664,
+   "text": "  function setPaper()"
+  },
+  {
+   "line": 670,
+   "text": "  function setSheet(lines)"
+  },
+  {
+   "line": 676,
+   "text": "  function setLayout(l)"
+  },
+  {
+   "line": 681,
+   "text": "  function setPlan(plan)"
+  },
+  {
+   "line": 686,
+   "text": "  function setRelief(data, width, height)"
+  },
+  {
+   "line": 691,
+   "text": "  function draw(s)"
+  },
+  {
+   "line": 720,
+   "text": "  function gpu()"
+  }
+ ]
+}

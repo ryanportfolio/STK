@@ -1,122 +1,199 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-scene-state="off">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>STK · Session Token Killer</title>
-<meta name="description" content="Smaller file reads for Claude Code and Codex. One Rust binary, line-numbered outlines, and a shared usage meter.">
+<title>STK: large file reads become a short outline</title>
+<meta name="description" content="STK is one Rust binary that hooks Claude Code and Codex and answers an oversized file read with a line-numbered outline, so the agent fetches only the ranges it needs.">
 <link rel="canonical" href="https://savetokens.tips/stk/">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@300..800&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23e5ded2'/><rect x='3' y='4' width='10' height='2' fill='%23191715'/><rect x='3' y='9' width='6' height='2' fill='%23191715'/></svg>">
+<link rel="preload" href="fonts/newsreader-latin-opsz.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ibm-plex-mono-latin-500.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%230B0C0E'/><rect x='2' y='7' width='12' height='2' fill='%23FFB454'/></svg>">
 </head>
 <body>
-<a class="skip-link" href="#meter">Skip to the hero</a>
+<a class="skip" href="#install">Skip to install</a>
+<button class="tag pause" type="button" data-scene-pause aria-pressed="false" hidden>Pause light</button>
 
-<header class="site-header">
-  <a class="wordmark" href="#top">STK</a>
-  <span class="header-sub">SESSION TOKEN KILLER · REV 0.1.0</span>
-  <nav aria-label="Sections">
-    <a href="#mechanism">READS</a>
-    <a href="#install">INSTALL</a>
-    <a href="https://savetokens.tips/">◂ SAVETOKENS.TIPS</a>
+<div data-scroll-layer>
+<header class="top" id="top">
+  <a class="wordmark" href="#top" aria-label="STK, top of page">STK</a>
+  <nav aria-label="Site">
+    <a href="#install">Install</a>
+    <a href="https://github.com/ryanportfolio/STK/blob/main/docs/usage.md">Usage</a>
+    <a href="https://github.com/ryanportfolio/STK">GitHub</a>
+    <a href="https://savetokens.tips/">savetokens.tips</a>
   </nav>
-  <a class="header-proto" href="https://github.com/ryanportfolio/STK">SOURCE ▸</a>
 </header>
 
-<main id="top">
+<main>
+<div class="story" data-story>
 
-
-
-<!-- ============ HERO / LIVE METER ============ -->
-<section class="power-on" id="meter" aria-label="Combined token estimate">
-  <div class="hero-bezel" data-plate>
-    <div class="bezel-row">
-      <p class="section-label">CLAUDE CODE + CODEX · LOCAL TOTALS</p>
-      <span class="led" id="meter-led" aria-hidden="true"></span>
-      <span class="meter-state" id="meter-state">STANDBY</span>
-    </div>
-
-    <div class="hero-scope scope">
-      <canvas class="burn" id="burn" aria-hidden="true"></canvas>
-      <div class="hero-tagline-wrap">
-        <p class="hero-number"><b id="meter-number">0</b><span class="hero-unit" id="meter-unit">EST. TOKENS AVOIDED</span></p>
-        <p class="hero-sub" id="meter-sub">Waiting for a published snapshot.</p>
-      </div>
-      <div class="spark" id="spark" aria-hidden="true"></div>
-    </div>
-
-    <div class="hero-readouts" role="list">
-      <p class="well well--field" role="listitem"><span>CLAMPS</span><b id="r-clamps">0</b></p>
-      <p class="well well--field" role="listitem"><span>REPEATS BLOCKED</span><b id="r-dups">0</b></p>
-      <p class="well well--field" role="listitem"><span>BYTES AVOIDED</span><b id="r-bytes">0</b></p>
-      <p class="well well--field" role="listitem"><span>EST. TOKENS</span><b id="r-tokens">0</b></p>
-      <p class="well well--field" role="listitem"><span>SNAPSHOT</span><b id="r-updated">—</b></p>
-    </div>
-
-    <div class="hero-cta">
-      <a class="cta-button" href="https://github.com/ryanportfolio/STK">Get STK on GitHub ▸</a>
-      <p class="cta-note">MIT · One Rust binary · <a href="#install">install ↓</a></p>
-    </div>
-
-    <div class="caveat-plate">
-      <p class="caveat">Gross estimate: bytes avoided ÷ 4. Follow-up reads and overhead are excluded. <a href="https://github.com/ryanportfolio/STK/blob/main/docs/usage.md#honest-limitations">Methodology ↗</a></p>
-    </div>
+  <div class="sheet-slot" data-sheet-slot>
+    <canvas class="scene" data-scene aria-hidden="true"></canvas>
+    <figure class="sheet-static" aria-label="The outline STK returns for docs/scene.js">
+      <figcaption>stk outline docs/scene.js</figcaption>
+<!-- sheet:outline:start -->
+<pre data-sheet="outline">   7  export const LINE_PITCH = 2.1; // line height, in character widths
+   8  export const GUTTER = 6; // four digits of line number and two spaces
+   9  export const TEXT_COLS = 78; // no line of this file is longer
+  14  export const VERT = `#version 300 es
+  20  export const FRAG_HEAD = `#version 300 es
+  71  export const FRAG_GLYPH = `
+ 109  export const FRAG_LIGHT = `
+ 130  export const FRAG_SHEET = `
+ 224  export const FRAG_DESK = `
+ 307  export const FRAG_MAIN = `
+ 337  export const FRAG = [
+ 341  function mulberry(seed)
+ 352  function boxBlur(a, w, h, r, wrap)
+ 375  export function packRelief(alpha, w, h, tightR, wideR)
+ 398  export function buildAtlas(family)
+ 435  export function buildPaper(size, seed)
+ 491  export function sheetLayout(lines, pages)
+ 501  export function deskPeriod(px)
+ 506  export function buildTextMap(lines)
+ 523  export function inkPlan(marks, lineCount, share, firstNear)
+ 581  function compile(gl, type, source)
+ 588  function texture(gl, unit, format, size, data, filter, wrap)
+ 607  export function createScene(canvas)
+ 631    function ready()
+ 657    function setGlyphs(family)
+ 664    function setPaper()
+ 670    function setSheet(lines)
+ 676    function setLayout(l)
+ 681    function setPlan(plan)
+ 686    function setRelief(data, width, height)
+ 691    function draw(s)
+ 720    function gpu()</pre>
+<!-- sheet:outline:end -->
+    </figure>
+    <p class="tag gauge" data-gauge aria-hidden="true"><b data-gauge-n>4%</b> of the file's lines carry ink</p>
+    <p class="tag callout" data-callout="strike" aria-hidden="true">Second read of the same file in Codex: the outline, struck again</p>
+    <p class="tag callout" data-callout="rule" aria-hidden="true">16 KiB, the threshold</p>
+    <p class="tag callout" data-callout="end" aria-hidden="true"><span data-sheet="size">26.9 KiB</span>, the end of the file</p>
   </div>
-</section>
 
-<section class="band" aria-label="What STK is">
-  <div class="band-inner">
-    <h1>STK</h1>
-    <p class="client-support">Claude Code + Codex</p>
-    <p class="hero-description">STK turns large file reads into line-numbered outlines<br>Your agent fetches the parts it needs</p>
-  </div>
-</section>
+  <section class="hero" data-section="hero" aria-labelledby="hero-title">
+    <p class="eyebrow">Session Token Killer 0.1.0, for Claude Code and Codex</p>
+    <h1 id="hero-title" class="inked">Large file reads become a short outline</h1>
+    <p class="lead">One Rust binary that hooks Claude Code and Codex. The agent gets a short outline with line numbers, then fetches only the ranges it needs. Small files and scoped reads pass through.</p>
+    <p class="actions">
+      <a class="btn" href="#install" data-deboss>Install STK</a>
+      <a class="quiet" href="https://github.com/ryanportfolio/STK">Source on GitHub</a>
+      <a class="quiet" href="https://github.com/ryanportfolio/STK/blob/main/docs/usage.md">Usage guide</a>
+    </p>
+    <p class="caption">On the sheet: <code>docs/scene.js</code>, the script that draws it. <span data-sheet="size">26.9 KiB</span>, <span data-sheet="lines">729</span> lines. The inked lines are its real <code>stk outline</code> output. <span class="scene-note">Every other line is pressed blind.</span> <span class="pointer-note">The lamp follows your pointer.</span></p>
+  </section>
 
+  <section class="chapter" id="outline" data-section="outline" aria-labelledby="outline-title">
+    <h2 class="blind" id="outline-title" data-emboss>What the agent gets</h2>
+    <p>A whole-file read over the threshold gets an outline instead of the file. The threshold is 16 KiB, or 50 KiB for Markdown. STK finds the outline with simple rules for each file type, and no model. Code gives declaration lines and Markdown gives headings, both by pattern matching. JSON is parsed and gives keys to depth 2. Other text gives its first 10 and last 5 lines.</p>
+    <p class="small">An outline stops at 8192 bytes. For the file on the sheet it is <span data-sheet="marks">32</span> of <span data-sheet="lines">729</span> lines. <span class="scene-note">With the lamp straight overhead the pressing throws no shadow, and those lines are all that shows.</span></p>
+    <div class="reading">
+      <p class="figure inked" data-fig="outline">~96%</p>
+      <p class="figure-label">smaller than the file it replaces</p>
+      <p class="note">Estimate from one person's sessions. Median size drop from file to outline, over <span data-sample="outline">6,428</span> clamps in STK's own log, as of <span data-date="outline">2026-12-15</span>.</p>
+    </div>
+  </section>
 
+  <section class="chapter tall" id="read-back" data-section="read-back" aria-labelledby="read-back-title">
+    <div class="beat">
+      <h2 class="blind" id="read-back-title" data-emboss>What it reads back</h2>
+      <p>The agent then asks for the lines it needs. Claude Code calls <code>Read</code> with an offset and a limit. Codex runs <code>stk read --offset --limit</code>. In most clamps it reads much of the file back this way, so the number to check is the share that stays out at the end.</p>
+    </div>
+    <div class="beat reading">
+      <p class="figure inked" data-fig="read-back">7 of 10</p>
+      <p class="figure-label">clamps where the agent reads 60% or more of the file back</p>
+      <p class="note">Estimate from one person's sessions: <span data-sample="read-back">1,537</span> clamps found in Claude Code transcripts, as of <span data-date="read-back">2026-12-15</span>. Codex is not covered.</p>
+    </div>
+    <div class="beat reading">
+      <p class="figure inked" data-fig="kept-out">~21%</p>
+      <p class="figure-label">of the file still kept out, once follow-up reads are counted</p>
+      <p class="note">Estimate from the same <span data-sample="read-back">1,537</span> clamps: the mean, not floored at zero. The sheet stops taking ink at this share.</p>
+      <p class="caveat" data-caveat="bill">None of these figures is a saving on the bill. Nobody has measured STK's effect on the bill, and no independent test of outline-first reading shows a bill effect either way. None of them counts the extra turn a clamp costs.</p>
+    </div>
+  </section>
 
-<section class="channel" id="install" aria-labelledby="install-title">
-  <div class="channel-head">
-    <h2 id="install-title">Install</h2>
-  </div>
-  <div class="install-plate" data-plate>
-<pre class="terminal"><code>git clone https://github.com/ryanportfolio/STK.git
+  <section class="chapter" id="limits" data-section="limits" aria-labelledby="limits-title">
+    <h2 class="blind" id="limits-title" data-emboss>Where it falls short</h2>
+    <ol class="limits">
+      <li>Sometimes the agent asks for the same whole file again straight away. Codex gets the outline a second time; Claude Code gets the whole file. Either way the first turn bought nothing.</li>
+      <li>In most clamps the agent reads most of the file back, so many clamps buy little. The gain comes from the few where it reads almost nothing back.</li>
+      <li class="later" data-limit="short">The threshold also fires on short files. <span data-short>More than half</span> of the clamps in STK's log hit files under 32 KB. The file on the sheet is one of them<span class="scene-note">: the hairline marks where its first 16 KiB end, and the file ends not far below it</span>.</li>
+      <li>The clamp reaches the agent as a tool error.</li>
+    </ol>
+  </section>
+
+</div>
+
+<section class="plain" id="install" data-section="install" aria-labelledby="install-title">
+  <h2 class="blind" id="install-title" data-emboss>Install</h2>
+  <p class="lead-in">Requires Rust and Claude Code or Codex.</p>
+  <div class="bench">
+  <div class="forme" data-deboss="bed">
+<pre class="commands" data-commands tabindex="0" aria-label="Install commands"><code>git clone https://github.com/ryanportfolio/STK.git
 cd STK
 cargo install --path .
 stk init --auto</code></pre>
-    <p class="section-body wide">Requires Rust. Setup detects installed clients, preserves other settings, and creates backups. In Codex, open <code>/hooks</code> to review and trust STK. Start a new session after setup.</p>
-    <p class="config-note"><a href="https://github.com/ryanportfolio/STK/blob/main/docs/usage.md">Configuration and commands ↗</a></p>
+  </div>
+  <div class="install-foot">
+    <p class="setup">Setup detects the clients you have installed, keeps your other hooks, and backs up each file before changing it. In Codex, open <code>/hooks</code> to review and trust STK. Start a new session after setup.</p>
+    <p class="actions">
+      <button class="btn" type="button" data-copy data-deboss hidden><span data-copy-label>Copy commands</span></button>
+      <a class="quiet" href="https://github.com/ryanportfolio/STK/blob/main/docs/usage.md">Setup and configuration</a>
+    </p>
+  </div>
   </div>
 </section>
 
-<section class="channel" id="mechanism" aria-labelledby="how-title">
-  <div class="channel-head">
-    <h2 id="how-title">Reads</h2>
+<section class="plain" id="coverage" data-section="coverage" aria-labelledby="coverage-title">
+  <h2 class="blind" id="coverage-title" data-emboss>Coverage</h2>
+  <table class="case">
+    <caption>Claude Code and Codex, one binary</caption>
+    <thead>
+      <tr><th scope="col">Client</th><th scope="col">What is intercepted</th><th scope="col">How the agent fetches a range</th><th scope="col">What a repeat read returns</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">Claude Code</th>
+        <td data-th="Intercepted">Native <code>Read</code> calls</td>
+        <td data-th="Fetches a range"><code>Read</code> with offset and limit</td>
+        <td data-th="A repeat read returns">The whole file, if unchanged, up to 4 MiB, in the same session</td>
+      </tr>
+      <tr>
+        <th scope="row">Codex</th>
+        <td data-th="Intercepted">Simple <code>cat</code>, <code>Get-Content</code> and <code>rtk read</code> commands</td>
+        <td data-th="Fetches a range"><code>stk read --offset --limit</code></td>
+        <td data-th="A repeat read returns">The outline again</td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="after-table">
+    <p>Everything else passes through: small files, reads with an offset or limit, binaries, images, PDFs, notebooks, files over 8 MiB, unsupported commands, and any read that hits an internal error.</p>
+    <p>Tested on Windows through both real CLIs; behavior on macOS and Linux is not verified. STK pairs with RTK, which filters other command output.</p>
+    <p class="links"><a href="https://github.com/ryanportfolio/STK/blob/main/docs/dual-client-verification.md">Verification record</a><a href="https://github.com/rtk-ai/rtk">RTK</a></p>
   </div>
-  <div class="table-scroll">
-    <table class="spec-table">
-      <caption class="visually-hidden">Supported file reads</caption>
-      <thead><tr><th>Client</th><th>Intercepts</th><th>Follow-up</th></tr></thead>
-      <tbody>
-        <tr><th>Claude Code</th><td>Native <code>Read</code></td><td><code>Read</code> with offset and limit</td></tr>
-        <tr><th>Codex</th><td>Simple <code>cat</code>, <code>Get-Content</code>, <code>rtk read</code> commands</td><td><code>stk read</code> with offset and limit</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="section-body wide">Default threshold: 16 KiB, or 50 KiB for Markdown. Small files, scoped reads, binaries, and unsupported commands pass through. In Claude Code, asking again for an unchanged file (up to 4 MiB) in the same session returns the whole file; Codex gets the outline again. Older versions blocked those repeats; the repeats-blocked counter keeps that history.</p>
 </section>
-
-
-
-<footer class="site-footer">
-  <p>Also using <a href="https://github.com/rtk-ai/rtk">RTK</a>? Keep it for command output.</p>
-  <p>STK · <a href="https://github.com/ryanportfolio/STK">github.com/ryanportfolio/STK</a> · MIT © ryanportfolio</p>
-</footer>
-
 </main>
-<script src="app.js"></script>
-<script src="burn.js"></script>
+
+<footer class="colophon" data-section="colophon">
+  <p class="mark blind" data-emboss aria-hidden="true">STK</p>
+  <div class="colophon-text">
+    <h2>Colophon</h2>
+    <ul>
+      <li>STK 0.1.0. MIT license. Written in Rust.</li>
+      <li>Source: <a href="https://github.com/ryanportfolio/STK">github.com/ryanportfolio/STK</a></li>
+      <li>Figures from <a href="data/gain.json">data/gain.json</a>, generated <span data-date="outline">2026-12-15</span>. Read-back data from <a href="https://savetokens.tips/">savetokens.tips</a>.</li>
+      <li>The sheet is <code>docs/scene.js</code>, drawn as a height field under one moving light.</li>
+      <li>Set in Newsreader and IBM Plex Mono, both under the <a href="fonts/LICENSE.txt">SIL Open Font License</a>.</li>
+      <li><a href="https://savetokens.tips/">Back to savetokens.tips</a></li>
+    </ul>
+  </div>
+</footer>
+</div>
+
+
+<script type="module" src="app.js"></script>
 </body>
 </html>

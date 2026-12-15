@@ -1,3 +1,5 @@
 # Shell scripts must stay LF. CRLF breaks bash on Windows (git-bash) checkouts.
 *.sh text eol=lf
 assets/readme/*.svg text eol=lf
+# The page prints the size of docs/scene.js; keep its bytes the same on every checkout.
+docs/scene.js text eol=lf
