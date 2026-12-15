@@ -18,7 +18,7 @@ use std::path::PathBuf;
 #[serde(rename_all = "lowercase")]
 pub enum Delivery {
     /// As a normal tool result: Claude Code reads the first lines and gets the
-    /// outline beside them; Codex runs `stk outline` in place of the read.
+    /// outline beside them; Codex runs its read on a file holding the outline.
     Result,
     /// As a refused tool call whose reason is the outline (the older behavior).
     Deny,
