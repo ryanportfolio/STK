@@ -630,6 +630,7 @@ export function createScene(canvas) {
 
   function ready() {
     if (linked) return true;
+    if (!fence || gl.isContextLost()) throw new Error('scene context lost');
     const status = gl.getSyncParameter(fence, gl.SYNC_STATUS);
     if (status !== gl.SIGNALED) return false;
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {

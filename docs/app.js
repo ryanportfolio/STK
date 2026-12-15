@@ -106,7 +106,11 @@ function landing() {
     else if (fresh && location.hash.length > 1) {
       let goal = null;
       try { goal = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch { /* bad escape */ }
-      if (goal) top = goal.getBoundingClientRect().top + window.scrollY;
+      if (goal) {
+        // Under the pinned sheet band a target has a scroll margin (styles.css).
+        const margin = parseFloat(getComputedStyle(goal).scrollMarginTop) || 0;
+        top = Math.max(0, goal.getBoundingClientRect().top + window.scrollY - margin);
+      }
     }
     if (top !== null && Math.abs(top - window.scrollY) > 1) {
       window.scrollTo({ top, behavior: 'instant' });
@@ -139,7 +143,10 @@ function wireCopy() {
 
 function startStage() {
   import('./stage.js')
-    .then(stage => stage.start(gain))
+    .then(stage => stage.start(gain).catch(error => {
+      stage.abort();
+      throw error;
+    }))
     .catch(error => {
       document.documentElement.dataset.sceneState = 'off';
       if (typeof console !== 'undefined') console.warn('STK scene not started:', error);

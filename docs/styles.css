@@ -476,10 +476,17 @@ html.scene-full .forme, html.stills .forme { background: transparent; border-col
   .top nav a { font-size: 16px; }
 }
 
+/* Narrow: the sheet band is pinned over the top of the window, so a link to a
+   section of the story must stop below it. */
+@media (max-width: 999px) {
+  .story > section { scroll-margin-top: 37vh; scroll-margin-top: 37svh; }
+}
+
 /* Short and narrow (a phone on its side): the band would fill the screen for
    the whole page, so it stays at the top and scrolls away. */
 @media (max-height: 520px) and (max-width: 999px) {
   .sheet-slot { position: relative; height: 78vh; }
+  .story > section { scroll-margin-top: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

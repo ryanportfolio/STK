@@ -40,6 +40,7 @@ const $ = (selector, from = document) => from.querySelector(selector);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, v) => {
+  if (a === b) return v >= b ? 1 : 0;
   const t = clamp((v - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
@@ -64,6 +65,13 @@ const MAX_LABELS = 10;
 const MAX_PANELS = 8;
 const GAP = 6; // between sheets when they lie together, in character widths
 
+// Set by start(): turns a half-started scene off again (app.js calls it when
+// start() rejects, so the page falls back to its plain state).
+let stop = null;
+export function abort() {
+  if (stop) stop();
+}
+
 export async function start(gain) {
   const canvas = $('[data-scene]');
   const slot = $('[data-sheet-slot]');
@@ -79,7 +87,9 @@ export async function start(gain) {
   }
 
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  const roomy = matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)');
+  // The same breakpoint as the two-column layout in styles.css, and nothing
+  // else: a wide touch screen gets the wide layout, so it gets full mode.
+  const roomy = matchMedia('(min-width: 1000px)');
   const S = {
     mode: '', state: 'off', live: false, raf: 0, frame: 0, stride: 1, base: 16.67,
     lastRaf: 0, lastStep: 0, lastDraw: 0, time: 0,
@@ -91,6 +101,7 @@ export async function start(gain) {
     reliefKey: '', reliefBuild: 0, labelBoxes: null, reliefReady: null,
     stillKey: '', stillTimer: 0, gaugeText: '', view: null, goal: [0, 0, 0], tagW: {},
   };
+  stop = halt;
   const deltas = [];
   const drawDeltas = [];
   window.__sceneFrames = 0;
@@ -119,7 +130,10 @@ export async function start(gain) {
     throw error;
   });
   const sheet = JSON.parse(sheetText.replace(/^﻿/, ''));
-  while (!scene.ready()) await new Promise(resolve => setTimeout(resolve, 16));
+  while (!scene.ready()) {
+    if (S.dead) throw new Error('scene context lost');
+    await new Promise(resolve => setTimeout(resolve, 16));
+  }
 
   const lines = source.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
   const marks = (sheet.outline || [])
@@ -156,6 +170,7 @@ export async function start(gain) {
 
   // ---- mode ----
   function setMode() {
+    if (S.dead) return;
     const mode = roomy.matches ? 'full' : 'lite';
     if (mode === S.mode) return;
     S.mode = mode;
@@ -190,6 +205,7 @@ export async function start(gain) {
     const storyBox = box(story);
     const slotRect = slot.getBoundingClientRect();
     const geo = {
+      pinned: getComputedStyle(slot).position === 'sticky',
       vw: root.clientWidth, vh: window.innerHeight, story: storyBox,
       // The slot is sticky: its place in the document is the top of the story.
       slot: { x: slotRect.left, y: storyBox.y, w: slotRect.width, h: slotRect.height },
@@ -339,7 +355,7 @@ export async function start(gain) {
   // headings and panels. The ground is the page's own background, so a strip
   // the canvas has not reached yet during a fast scroll is still paper. ----
   function queueStills() {
-    if (!S.labelBoxes) return;
+    if (S.dead || !S.labelBoxes) return;
     const g = S.geo;
     const items = S.mode === 'lite' ? [...g.labels, ...g.panels] : [];
     const key = [S.mode, window.devicePixelRatio, ...items]
@@ -351,7 +367,7 @@ export async function start(gain) {
   }
 
   function renderStills() {
-    if (!S.labelBoxes) return;
+    if (S.dead || !S.labelBoxes) return;
     const lite = S.mode === 'lite';
     const g = S.geo;
     const px = Math.min(window.devicePixelRatio || 1, 2);
@@ -434,7 +450,7 @@ export async function start(gain) {
     const full = S.mode === 'full';
     // at(top, f): the scroll position that puts a section's top f of the way down
     // the part of the window where text shows (below the sheet band in lite mode).
-    const band = full ? 0 : box.h / vh;
+    const band = full || !g.pinned ? 0 : Math.min(0.8, box.h / vh);
     const at = (top, f) => top - (band + f * (1 - band)) * vh;
     // The stops. Hero: the head of the first sheet, close. Outline: the lamp
     // goes overhead. Read-back: ink wicks, the view pulls back to every sheet.
@@ -590,16 +606,18 @@ export async function start(gain) {
 
   // ---- frame loop ----
   function tick(now) {
+    if (S.dead) return;
     S.raf = requestAnimationFrame(tick);
     if (S.lastRaf) {
       const d = now - S.lastRaf;
-      if (d < 250) deltas.push(d);
+      // Coarse clocks repeat a timestamp: a gap of zero is not a frame.
+      if (d > 1 && d < 250) deltas.push(d);
       if (deltas.length > 50) deltas.shift();
     }
     S.lastRaf = now;
     if (deltas.length >= 8 && S.frame % 20 === 0) {
       const sorted = [...deltas].sort((a, b) => a - b);
-      S.base = sorted[Math.floor(sorted.length * 0.25)];
+      S.base = clamp(sorted[Math.floor(sorted.length * 0.25)], 4, 50);
       const hz = 1000 / S.base;
       // Never faster than 60: on a faster display draw every 2nd or 3rd frame.
       S.stride = hz < 63 ? 1 : Math.ceil(hz / 60 - 0.03);
@@ -787,6 +805,7 @@ export async function start(gain) {
 
   // ---- state: running, paused, still, off ----
   function setState(state) {
+    if (S.dead) return;
     S.state = state;
     root.dataset.sceneState = state;
     S.dirty = true;
@@ -799,7 +818,11 @@ export async function start(gain) {
         : state === 'paused' ? 'Resume light' : 'Pause light';
     }
   }
+  // Off for good: nothing below may start the loop or restyle the page again.
   function halt() {
+    S.dead = true;
+    S.state = 'off';
+    S.reliefBuild++;
     S.live = false;
     S.gliding = false;
     cancelAnimationFrame(S.raf);
@@ -842,6 +865,7 @@ export async function start(gain) {
   setMode();
   measure();
   await S.reliefReady;
+  if (S.dead) throw new Error('scene context lost');
   S.lastStep = performance.now();
   S.live = true;
   root.classList.add('scene-on');

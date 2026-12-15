@@ -2,10 +2,10 @@
  "file": "docs/scene.js",
  "command": "stk outline docs/scene.js",
  "threshold_bytes": 16384,
- "bytes": 27497,
+ "bytes": 27574,
  "size": "26.9 KiB",
- "lines": 728,
- "sha256": "2f6a844c019f7a8e250766014584151f525606d0d3ef0273b0cdc09d5f1259c9",
+ "lines": 729,
+ "sha256": "85677a76979fe3b0274495f29cc38b25327eda16d8405f3c7ce1c528a7419cca",
  "outline": [
   {
    "line": 7,
@@ -104,35 +104,35 @@
    "text": "  function ready()"
   },
   {
-   "line": 656,
+   "line": 657,
    "text": "  function setGlyphs(family)"
   },
   {
-   "line": 663,
+   "line": 664,
    "text": "  function setPaper()"
   },
   {
-   "line": 669,
+   "line": 670,
    "text": "  function setSheet(lines)"
   },
   {
-   "line": 675,
+   "line": 676,
    "text": "  function setLayout(l)"
   },
   {
-   "line": 680,
+   "line": 681,
    "text": "  function setPlan(plan)"
   },
   {
-   "line": 685,
+   "line": 686,
    "text": "  function setRelief(data, width, height)"
   },
   {
-   "line": 690,
+   "line": 691,
    "text": "  function draw(s)"
   },
   {
-   "line": 719,
+   "line": 720,
    "text": "  function gpu()"
   }
  ]

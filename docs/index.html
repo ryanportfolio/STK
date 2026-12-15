@@ -16,7 +16,7 @@
 <button class="tag pause" type="button" data-scene-pause aria-pressed="false" hidden>Pause light</button>
 
 <div data-scroll-layer>
-<header class="top">
+<header class="top" id="top">
   <a class="wordmark" href="#top" aria-label="STK, top of page">STK</a>
   <nav aria-label="Site">
     <a href="#install">Install</a>
@@ -58,14 +58,14 @@
  588  function texture(gl, unit, format, size, data, filter, wrap)
  607  export function createScene(canvas)
  631    function ready()
- 656    function setGlyphs(family)
- 663    function setPaper()
- 669    function setSheet(lines)
- 675    function setLayout(l)
- 680    function setPlan(plan)
- 685    function setRelief(data, width, height)
- 690    function draw(s)
- 719    function gpu()</pre>
+ 657    function setGlyphs(family)
+ 664    function setPaper()
+ 670    function setSheet(lines)
+ 676    function setLayout(l)
+ 681    function setPlan(plan)
+ 686    function setRelief(data, width, height)
+ 691    function draw(s)
+ 720    function gpu()</pre>
 <!-- sheet:outline:end -->
     </figure>
     <p class="tag gauge" data-gauge aria-hidden="true"><b data-gauge-n>4%</b> of the file's lines carry ink</p>
@@ -74,7 +74,7 @@
     <p class="tag callout" data-callout="end" aria-hidden="true"><span data-sheet="size">26.9 KiB</span>, the end of the file</p>
   </div>
 
-  <section class="hero" id="top" data-section="hero" aria-labelledby="hero-title">
+  <section class="hero" data-section="hero" aria-labelledby="hero-title">
     <p class="eyebrow">Session Token Killer 0.1.0, for Claude Code and Codex</p>
     <h1 id="hero-title" class="inked">Large file reads become a short outline</h1>
     <p class="lead">One Rust binary that hooks Claude Code and Codex. The agent gets a short outline with line numbers, then fetches only the ranges it needs. Small files and scoped reads pass through.</p>
@@ -83,13 +83,13 @@
       <a class="quiet" href="https://github.com/ryanportfolio/STK">Source on GitHub</a>
       <a class="quiet" href="https://github.com/ryanportfolio/STK/blob/main/docs/usage.md">Usage guide</a>
     </p>
-    <p class="caption">On the sheet: <code>docs/scene.js</code>, the script that draws it. <span data-sheet="size">26.9 KiB</span>, <span data-sheet="lines">728</span> lines. The inked lines are its real <code>stk outline</code> output. <span class="scene-note">Every other line is pressed blind.</span> <span class="pointer-note">The lamp follows your pointer.</span></p>
+    <p class="caption">On the sheet: <code>docs/scene.js</code>, the script that draws it. <span data-sheet="size">26.9 KiB</span>, <span data-sheet="lines">729</span> lines. The inked lines are its real <code>stk outline</code> output. <span class="scene-note">Every other line is pressed blind.</span> <span class="pointer-note">The lamp follows your pointer.</span></p>
   </section>
 
   <section class="chapter" id="outline" data-section="outline" aria-labelledby="outline-title">
     <h2 class="blind" id="outline-title" data-emboss>What the agent gets</h2>
     <p>A whole-file read over the threshold gets an outline instead of the file. The threshold is 16 KiB, or 50 KiB for Markdown. STK finds the outline with simple rules for each file type, and no model. Code gives declaration lines and Markdown gives headings, both by pattern matching. JSON is parsed and gives keys to depth 2. Other text gives its first 10 and last 5 lines.</p>
-    <p class="small">An outline stops at 8192 bytes. For the file on the sheet it is <span data-sheet="marks">32</span> of <span data-sheet="lines">728</span> lines. <span class="scene-note">With the lamp straight overhead the pressing throws no shadow, and those lines are all that shows.</span></p>
+    <p class="small">An outline stops at 8192 bytes. For the file on the sheet it is <span data-sheet="marks">32</span> of <span data-sheet="lines">729</span> lines. <span class="scene-note">With the lamp straight overhead the pressing throws no shadow, and those lines are all that shows.</span></p>
     <div class="reading">
       <p class="figure inked" data-fig="outline">~96%</p>
       <p class="figure-label">smaller than the file it replaces</p>
