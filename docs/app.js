@@ -6,13 +6,18 @@
 
 const number = value => typeof value === 'number' && Number.isFinite(value);
 
-// A share that cannot be zero in practice: 0..1, and not a rounding to 0%.
+// The outline reduction cannot be zero in practice: 0..1, and not a rounding to 0%.
 function share(value) {
   return number(value) && value >= 0.005 && value <= 1 ? value : null;
 }
 
 // The kept-out mean is not floored at zero: follow-up reads can add up to the
 // whole file or more, so zero and small negatives are real values.
+// A share of clamps: zero is a real value.
+function part(value) {
+  return number(value) && value >= 0 && value <= 1 ? value : null;
+}
+
 function mean(value) {
   return number(value) && value >= -1 && value <= 1 ? value : null;
 }
@@ -37,23 +42,27 @@ function render(data) {
   const back = data && typeof data.read_back === 'object' && data.read_back ? data.read_back : {};
 
   const reduction = share(outline.reduction_median);
-  if (reduction !== null) {
+  const sample = count(outline.clamps);
+  const made = day(data && data.generated_at);
+  if (reduction !== null && sample !== null && made !== null) {
     put('[data-fig="outline"]', percent(reduction));
-    put('[data-sample="outline"]', count(outline.clamps));
-    put('[data-date="outline"]', day(data.generated_at));
-    const short = share(outline.under_32kb_share);
+    put('[data-sample="outline"]', sample);
+    put('[data-date="outline"]', made);
+    const short = part(outline.under_32kb_share);
     if (short !== null) {
-      put('[data-short]', short > 0.5 ? 'More than half' : `About ${Math.round(short * 10)} in 10`);
+      const tenths = Math.round(short * 10);
+      put('[data-short]', short > 0.5 ? 'More than half' : tenths === 0 ? 'Almost none' : `About ${tenths} in 10`);
     }
   }
 
   const keptOut = mean(back.kept_out_mean);
-  const most = share(back.read_most_back_share);
-  if (keptOut === null || most === null || day(back.snapshot_date) === null) return null;
+  const most = part(back.read_most_back_share);
+  const followed = count(back.clamps);
+  if (keptOut === null || most === null || followed === null || day(back.snapshot_date) === null) return null;
   // Under half a percent, or below zero: nothing is kept out. Say so in a word.
   put('[data-fig="kept-out"]', keptOut < 0.005 ? 'none' : percent(keptOut));
   put('[data-fig="read-back"]', `${Math.round(most * 10)} of 10`);
-  put('[data-sample="read-back"]', count(back.clamps));
+  put('[data-sample="read-back"]', followed);
   put('[data-date="read-back"]', day(back.snapshot_date));
   return Math.max(0, keptOut);
 }
@@ -118,11 +127,11 @@ function wireCopy() {
   button.addEventListener('click', () => {
     navigator.clipboard.writeText(block.textContent.trim() + '\n').then(() => {
       label.textContent = 'Copied';
-      button.classList.add('inked');
+      button.classList.add('copied');
       clearTimeout(timer);
       timer = setTimeout(() => {
         label.textContent = 'Copy commands';
-        button.classList.remove('inked');
+        button.classList.remove('copied');
       }, 2200);
     }).catch(() => {});
   });

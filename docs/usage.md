@@ -91,7 +91,7 @@ STK reports **bytes avoided**: the file bytes it kept out of context minus the s
 
 The page shows percentages, not token or byte totals: totals from one person's sessions say nothing about yours. `scripts/publish-stats.ps1` writes them to `docs/data/gain.json`. All are estimates from one person's sessions.
 
-- **Outline size** (`outline.reduction_median`): the median of `1 - sent_bytes / file_bytes` over the clamp records in `stats.jsonl`. `outline.under_32kb_share` is the share of those clamps that hit a file under 32 KB.
+- **Outline size** (`outline.reduction_median`): the median of `1 - sent_bytes / file_bytes` over the clamp records in `stats.jsonl`, with an outline larger than its file counted as 0. `outline.under_32kb_share` is the share of those clamps that hit a file under 32 KB.
 - **What stays out in the end** (`read_back.kept_out_mean`): per clamp, `1` minus the share of the file's lines the agent read back afterwards, minus the outline's share of the file; then the mean. A clamp followed by a full read-back counts below zero. `read_back.read_most_back_share` is the share of clamps where the agent read 60% or more of the file back. Both are worked out from Claude Code transcripts by [savetokens.tips](https://savetokens.tips/) and copied from its public snapshot; STK does not read transcripts, and Codex sessions are not covered.
 
 None of these is a saving on the bill. Nobody has measured STK's effect on the bill, and none of the figures counts the extra turn a clamp costs.

@@ -49,7 +49,11 @@ function Get-OutlineFigures {
     if (-not (Test-Path -LiteralPath $StatsFile)) { throw "stats log not found: $StatsFile" }
     $reductions = New-Object System.Collections.Generic.List[double]
     $small = 0
-    foreach ($line in [System.IO.File]::ReadLines($StatsFile)) {
+    # Open with write sharing: the hooks append to this log while it is read.
+    $stream = New-Object System.IO.FileStream($StatsFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+    $reader = New-Object System.IO.StreamReader($stream)
+    try {
+    while ($null -ne ($line = $reader.ReadLine())) {
         if ($line -notmatch '"kind"\s*:\s*"clamp"') { continue }
         if ($line -notmatch '"file_bytes"\s*:\s*(\d+)') { continue }
         $fileBytes = [double]$Matches[1]
@@ -61,6 +65,7 @@ function Get-OutlineFigures {
         $reductions.Add(1.0 - $ratio)
         if ($fileBytes -lt 32768) { $small++ }
     }
+    } finally { $reader.Dispose(); $stream.Dispose() }
     if ($reductions.Count -eq 0) { throw "no clamp records in $StatsFile; nothing to publish" }
     $reductions.Sort()
     $n = $reductions.Count
@@ -136,6 +141,13 @@ try {
     if (-not $SnapshotOnly -and $previous) {
         $before = [ordered]@{ outline = $previous.outline; read_back = $previous.read_back } | ConvertTo-Json -Depth 4 -Compress
         if ($before -eq ($figures | ConvertTo-Json -Depth 4 -Compress)) {
+            # A snapshot committed by an earlier run whose push failed still has to go out.
+            $ahead = [int]((Invoke-Git -GitArgs @("rev-list", "--count", "origin/main..HEAD") | Out-String).Trim())
+            if ($ahead -gt 0) {
+                Invoke-Git -GitArgs @("push", "origin", "main") | Out-Host
+                Write-Host "figures unchanged; pushed $ahead pending snapshot commit(s)."
+                return
+            }
             Write-Host "figures unchanged; nothing to publish."
             return
         }

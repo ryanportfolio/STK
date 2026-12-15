@@ -248,6 +248,9 @@ h1 {
 .scene-note, .pointer-note { display: none; }
 html.scene-on .scene-note { display: inline; }
 
+/* A class that sets display must not undo the hidden attribute. */
+[hidden] { display: none !important; }
+
 /* ---- debossed panels ----
    A pressed well. Ink pools on its floor on hover, focus and press, and
    leaves the walls bare, so it stays a well. In full mode the canvas draws
@@ -277,8 +280,8 @@ html.scene-on .scene-note { display: inline; }
   transform-origin: 0 50%;
   transition: transform 0.28s ease;
 }
-.btn:hover, .btn:focus-visible, .btn:active, .btn.inked { color: var(--sheet); text-decoration: none; }
-.btn:hover::after, .btn:focus-visible::after, .btn:active::after, .btn.inked::after { transform: none; }
+.btn:hover, .btn:focus-visible, .btn:active, .btn.copied { color: var(--sheet); text-decoration: none; }
+.btn:hover::after, .btn:focus-visible::after, .btn:active::after, .btn.copied::after { transform: none; }
 html.scene-full .btn, html.stills .btn { background: transparent; border-color: transparent; box-shadow: none; }
 html.scene-full .btn::after { display: none; }
 

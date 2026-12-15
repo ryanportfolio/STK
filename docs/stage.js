@@ -113,7 +113,11 @@ export async function start(gain) {
     document.fonts.load('500 40px "IBM Plex Mono"'),
     document.fonts.load('600 60px "Newsreader"'),
     document.fonts.load('700 60px "Newsreader"'),
-  ]);
+  ]).catch(error => {
+    // No sheet, no scene: stop the frame loop that is already running.
+    halt();
+    throw error;
+  });
   const sheet = JSON.parse(sheetText.replace(/^﻿/, ''));
   while (!scene.ready()) await new Promise(resolve => setTimeout(resolve, 16));
 
@@ -582,7 +586,7 @@ export async function start(gain) {
 
   // ---- panels take ink on hover and focus ----
   const wants = element =>
-    element.matches(':hover') || element.matches(':focus-visible') || element.classList.contains('inked');
+    element.matches(':hover') || element.matches(':focus-visible') || element.classList.contains('copied');
 
   // ---- frame loop ----
   function tick(now) {
@@ -846,7 +850,7 @@ export async function start(gain) {
   if (gain.settle) gain.settle();
   setState(reduce.matches ? 'still' : 'running');
   queueStills();
-  setTimeout(() => root.classList.add('sheet-gone'), 900);
+  setTimeout(() => { if (S.live) root.classList.add('sheet-gone'); }, 900);
   setTimeout(inkTexture, 1200);
   window.__scene = {
     gpu: scene.gpu(),

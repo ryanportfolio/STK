@@ -202,12 +202,21 @@ assert.equal(full.shown['[data-sample="outline"]'], '1,234');
 assert.equal(full.shown['[data-date="outline"]'], '2027-01-02');
 assert.equal(full.shown['[data-date="read-back"]'], '2027-01-01');
 assert.equal(full.shown['[data-short]'], 'About 4 in 10');
-const bom = await render(ok('﻿' + JSON.stringify({ outline: { reduction_median: 0.9 }, read_back: { snapshot_date: '2027-01-01', kept_out_mean: 0.25, read_most_back_share: 0.61 } })));
+const bom = await render(ok('﻿' + JSON.stringify({ generated_at: '2027-01-02T00:00:00Z', outline: { clamps: 10, reduction_median: 0.9 }, read_back: { snapshot_date: '2027-01-01', clamps: 5, kept_out_mean: 0.25, read_most_back_share: 0.61 } })));
 assert.deepEqual(FIGS.map(bom.fig), ['~90%', '~25%', '6 of 10'], 'a UTF-8 BOM must not break the fetch');
 const noReadBack = await render(ok({ generated_at: '2027-01-02T00:00:00Z', outline: { clamps: 10, reduction_median: 0.9 }, read_back: null }));
 assert.deepEqual(FIGS.map(noReadBack.fig), ['~90%', '~21%', '7 of 10'], 'read_back null keeps the dated read-back values');
 await dated('old shape', ok({ generated_at: '2026-12-01T00:00:00Z', stk: { clamps: 2, dup_hits: 0, days: [] } }));
 await dated('odd values', ok({ outline: { reduction_median: 'x', clamps: -1 }, read_back: { kept_out_mean: 0, read_most_back_share: 7 } }));
+// A block is replaced whole or not at all: a figure without its sample or date stays dated.
+await dated('outline without a sample', ok({ generated_at: '2027-01-02T00:00:00Z', outline: { reduction_median: 0.5 } }));
+await dated('read-back without a sample', ok({ read_back: { snapshot_date: '2027-01-01', kept_out_mean: 0.3, read_most_back_share: 0.8 } }));
+// Zero is a real share of clamps.
+{
+  const page = await render(ok({ generated_at: '2027-01-02T00:00:00Z', outline: { clamps: 1, reduction_median: 0.9, under_32kb_share: 0 }, read_back: { snapshot_date: '2027-01-01', clamps: 3, kept_out_mean: 0.9, read_most_back_share: 0 } }));
+  assert.equal(page.shown['[data-short]'], 'Almost none');
+  assert.deepEqual(FIGS.map(page.fig), ['~90%', '~90%', '0 of 10']);
+}
 // The kept-out mean is not floored at zero: zero and small negatives are data.
 for (const kept of [0, -0.02, 0.004]) {
   const page = await render(ok({ generated_at: '2027-01-02T00:00:00Z', outline: { clamps: 10, reduction_median: 0.9 }, read_back: { snapshot_date: '2027-01-01', clamps: 2000, kept_out_mean: kept, read_most_back_share: 0.9 } }));
@@ -216,13 +225,13 @@ for (const kept of [0, -0.02, 0.004]) {
   assert.equal(page.shown['[data-date="read-back"]'], '2027-01-01');
 }
 // A read-back block with one unusable figure is left whole at its dated values.
-const half = await render(ok({ outline: { reduction_median: 0.9 }, read_back: { snapshot_date: '2027-01-01', clamps: 2000, kept_out_mean: 0.3, read_most_back_share: 7 } }));
+const half = await render(ok({ generated_at: '2027-01-02T00:00:00Z', outline: { clamps: 10, reduction_median: 0.9 }, read_back: { snapshot_date: '2027-01-01', clamps: 2000, kept_out_mean: 0.3, read_most_back_share: 7 } }));
 assert.deepEqual(FIGS.map(half.fig), ['~90%', '~21%', '7 of 10']);
 assert.equal(half.shown['[data-sample="read-back"]'], '1,537', 'a rejected read-back block must keep its dated sample');
 assert.equal(half.shown['[data-date="read-back"]'], '2026-12-15', 'a rejected read-back block must keep its dated date');
 // So is one without a date: its figures would sit beside the old date.
 for (const snapshot_date of ['', undefined]) {
-  const page = await render(ok({ outline: { reduction_median: 0.9 }, read_back: { snapshot_date, clamps: 99, kept_out_mean: 0.3, read_most_back_share: 0.8 } }));
+  const page = await render(ok({ generated_at: '2027-01-02T00:00:00Z', outline: { clamps: 10, reduction_median: 0.9 }, read_back: { snapshot_date, clamps: 99, kept_out_mean: 0.3, read_most_back_share: 0.8 } }));
   assert.deepEqual(FIGS.map(page.fig), ['~90%', '~21%', '7 of 10'], 'read-back without a date keeps the dated block');
   assert.equal(page.shown['[data-sample="read-back"]'], '1,537');
 }

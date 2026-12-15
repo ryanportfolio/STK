@@ -88,7 +88,7 @@
 
   <section class="chapter" id="outline" data-section="outline" aria-labelledby="outline-title">
     <h2 class="blind" id="outline-title" data-emboss>What the agent gets</h2>
-    <p>A whole-file read over the threshold gets an outline instead of the file. The threshold is 16 KiB, or 50 KiB for Markdown. STK finds the outline by matching patterns for each file type, with no parser and no model. Code gives declaration lines. Markdown gives headings. JSON gives keys to depth 2. Other text gives its first 10 and last 5 lines.</p>
+    <p>A whole-file read over the threshold gets an outline instead of the file. The threshold is 16 KiB, or 50 KiB for Markdown. STK finds the outline with simple rules for each file type, and no model. Code gives declaration lines and Markdown gives headings, both by pattern matching. JSON is parsed and gives keys to depth 2. Other text gives its first 10 and last 5 lines.</p>
     <p class="small">An outline stops at 8192 bytes. For the file on the sheet it is <span data-sheet="marks">32</span> of <span data-sheet="lines">728</span> lines. <span class="scene-note">With the lamp straight overhead the pressing throws no shadow, and those lines are all that shows.</span></p>
     <div class="reading">
       <p class="figure inked" data-fig="outline">~96%</p>
