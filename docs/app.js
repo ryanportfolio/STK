@@ -1,111 +1,146 @@
-/* Renders docs/data/gain.json (a committed snapshot of `stk gain --json`,
-   with a timestamp) into the meter. Static fallback in the
-   HTML is the cold-start state, so a failed fetch degrades gracefully. */
-(function () {
-  "use strict";
+// Readings and small controls. The HTML carries dated values, so the page is
+// right with no script and no fetch; this only replaces them with the current
+// snapshot in data/gain.json. Each block (outline, read-back) is replaced whole
+// or not at all, so a figure never sits beside another snapshot's sample or date.
+// The scene (stage.js, scene.js) loads after first paint and is optional.
 
-  function fmt(n) {
-    return Number(n).toLocaleString("en-US");
-  }
+const number = value => typeof value === 'number' && Number.isFinite(value);
 
-  function fmtBytes(n) {
-    if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
-    if (n >= 1024) return (n / 1024).toFixed(1) + " KB";
-    return fmt(n) + " B";
-  }
+// A share that cannot be zero in practice: 0..1, and not a rounding to 0%.
+function share(value) {
+  return number(value) && value >= 0.005 && value <= 1 ? value : null;
+}
 
-  // "2026-07-23" -> "7/23". Split, not Date, so the label never shifts a day
-  // in timezones behind UTC.
-  function monthDay(iso) {
-    var p = String(iso).split("-");
-    if (p.length < 3) return String(iso);
-    return Number(p[1]) + "/" + Number(p[2]);
-  }
+// The kept-out mean is not floored at zero: follow-up reads can add up to the
+// whole file or more, so zero and small negatives are real values.
+function mean(value) {
+  return number(value) && value >= -1 && value <= 1 ? value : null;
+}
 
-  function setText(id, text) {
-    var el = document.getElementById(id);
-    if (el) el.textContent = text;
-  }
+function count(value) {
+  return Number.isInteger(value) && value > 0 ? value.toLocaleString('en-US') : null;
+}
 
-  function render(data) {
-    var stk = data.stk || {};
-    var live = (stk.clamps || 0) + (stk.dup_hits || 0) > 0;
+function day(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null;
+}
 
-    setText("r-clamps", fmt(stk.clamps || 0));
-    setText("r-dups", fmt(stk.dup_hits || 0));
-    setText("r-bytes", fmtBytes(stk.bytes_avoided || 0));
-    setText("r-tokens", fmt(stk.est_tokens || 0));
-    if (data.generated_at) {
-      setText("r-updated", data.generated_at.slice(0, 10));
+function put(selector, text) {
+  if (text === null) return;
+  document.querySelectorAll(selector).forEach(node => { node.textContent = text; });
+}
+
+const percent = value => `~${Math.round(value * 100)}%`;
+
+function render(data) {
+  const outline = data && typeof data.outline === 'object' && data.outline ? data.outline : {};
+  const back = data && typeof data.read_back === 'object' && data.read_back ? data.read_back : {};
+
+  const reduction = share(outline.reduction_median);
+  if (reduction !== null) {
+    put('[data-fig="outline"]', percent(reduction));
+    put('[data-sample="outline"]', count(outline.clamps));
+    put('[data-date="outline"]', day(data.generated_at));
+    const short = share(outline.under_32kb_share);
+    if (short !== null) {
+      put('[data-short]', short > 0.5 ? 'More than half' : `About ${Math.round(short * 10)} in 10`);
     }
-
-    if (live) {
-      setText("meter-number", String(stk.est_tokens || 0));
-      setText("meter-state", "SNAPSHOT");
-      var sub = document.getElementById("meter-sub");
-      if (sub) sub.hidden = true;
-      var led = document.getElementById("meter-led");
-      if (led) led.classList.add("is-live");
-      var state = document.getElementById("meter-state");
-      if (state) state.classList.add("is-live");
-    } else {
-      setText("meter-sub", "Snapshot loaded. No clamps or repeat reads yet.");
-    }
-
-    // per-day sparkline: bytes_avoided per day, last 60 days present in data
-    var days = (stk.days || []).slice(-60);
-    var spark = document.getElementById("spark");
-    if (spark && days.length > 1) {
-      var max = Math.max.apply(null, days.map(function (d) { return d.bytes_avoided || 0; }));
-      if (max > 0) {
-        var ticks = [];
-        days.forEach(function (d) {
-          var col = document.createElement("span");
-          col.className = "spark-col";
-          col.title = d.date + " · " + fmtBytes(d.bytes_avoided || 0) + " avoided";
-
-          var bar = document.createElement("span");
-          bar.className = "spark-bar";
-          var h = Math.max(2, Math.round(((d.bytes_avoided || 0) / max) * 44));
-          bar.style.height = h + "px";
-          col.appendChild(bar);
-
-          var day = document.createElement("span");
-          day.className = "spark-day";
-          col.appendChild(day);
-          ticks.push(day);
-
-          spark.appendChild(col);
-        });
-
-        // Only as many month/day ticks as the rendered width fits, so they
-        // never collide. Newest day always gets one; the step walks back from
-        // it. Re-run on resize since the fit depends on measured width.
-        function labelTicks() {
-          var fits = Math.max(2, Math.floor(spark.clientWidth / 44));
-          var step = Math.ceil(days.length / fits);
-          ticks.forEach(function (tick, i) {
-            var show = (days.length - 1 - i) % step === 0;
-            tick.textContent = show ? monthDay(days[i].date) : "";
-          });
-        }
-        labelTicks();
-        var relabel;
-        window.addEventListener("resize", function () {
-          clearTimeout(relabel);
-          relabel = setTimeout(labelTicks, 150);
-        });
-
-        spark.setAttribute("aria-label", "Bytes avoided per day, last " + days.length + " days");
-        spark.removeAttribute("aria-hidden");
-        spark.setAttribute("role", "img");
-      }
-    }
-
   }
 
-  fetch("data/gain.json", { cache: "no-cache" })
-    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(render)
-    .catch(function () { /* cold-start HTML already says the honest thing */ });
-})();
+  const keptOut = mean(back.kept_out_mean);
+  const most = share(back.read_most_back_share);
+  if (keptOut === null || most === null || day(back.snapshot_date) === null) return null;
+  // Under half a percent, or below zero: nothing is kept out. Say so in a word.
+  put('[data-fig="kept-out"]', keptOut < 0.005 ? 'none' : percent(keptOut));
+  put('[data-fig="read-back"]', `${Math.round(most * 10)} of 10`);
+  put('[data-sample="read-back"]', count(back.clamps));
+  put('[data-date="read-back"]', day(back.snapshot_date));
+  return Math.max(0, keptOut);
+}
+
+// The share of the sheet that ends up inked is what was read back: 1 - kept out.
+const gain = { keptOut: 0.2109, ready: null };
+gain.ready = fetch('data/gain.json', { cache: 'no-cache' })
+  .then(response => {
+    if (!response.ok) throw new Error(String(response.status));
+    return response.text();
+  })
+  .then(text => {
+    const keptOut = render(JSON.parse(text.replace(/^﻿/, '')));
+    if (keptOut !== null) gain.keptOut = keptOut;
+  })
+  .catch(() => {})
+  .then(() => gain.keptOut);
+
+// Where a load should land. A fresh load with a #fragment lands on its target;
+// a reload or back/forward lands where the reader was. The browser does both
+// itself, but text that appears with the scene moves everything below it while
+// the browser's own scroll is still gliding, so the landing is set again once
+// the layout has settled, unless the reader has already scrolled.
+function landing() {
+  let touched = false;
+  for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown']) {
+    window.addEventListener(type, () => { touched = true; }, { once: true, passive: true });
+  }
+  const key = `stk-scroll:${location.pathname}`;
+  window.addEventListener('pagehide', () => {
+    try { sessionStorage.setItem(key, String(Math.round(window.scrollY))); } catch { /* private mode */ }
+  });
+  const entry = performance.getEntriesByType('navigation')[0];
+  const fresh = !entry || entry.type === 'navigate';
+  let saved = null;
+  try { saved = sessionStorage.getItem(key); } catch { /* private mode */ }
+  const settle = () => {
+    if (touched) return;
+    let top = null;
+    if (!fresh && saved !== null) top = Number(saved);
+    else if (fresh && location.hash.length > 1) {
+      let goal = null;
+      try { goal = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch { /* bad escape */ }
+      if (goal) top = goal.getBoundingClientRect().top + window.scrollY;
+    }
+    if (top !== null && Math.abs(top - window.scrollY) > 1) {
+      window.scrollTo({ top, behavior: 'instant' });
+    }
+  };
+  if (document.readyState === 'complete') settle();
+  else window.addEventListener('load', settle, { once: true });
+  return settle;
+}
+
+function wireCopy() {
+  const button = document.querySelector('[data-copy]');
+  const label = document.querySelector('[data-copy-label]');
+  const block = document.querySelector('[data-commands]');
+  if (!button || !label || !block || !navigator.clipboard) return;
+  button.hidden = false;
+  let timer = 0;
+  button.addEventListener('click', () => {
+    navigator.clipboard.writeText(block.textContent.trim() + '\n').then(() => {
+      label.textContent = 'Copied';
+      button.classList.add('inked');
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        label.textContent = 'Copy commands';
+        button.classList.remove('inked');
+      }, 2200);
+    }).catch(() => {});
+  });
+}
+
+function startStage() {
+  import('./stage.js')
+    .then(stage => stage.start(gain))
+    .catch(error => {
+      document.documentElement.dataset.sceneState = 'off';
+      if (typeof console !== 'undefined') console.warn('STK scene not started:', error);
+    });
+}
+
+if (typeof document !== 'undefined' && document.querySelector) {
+  wireCopy();
+  if (typeof window !== 'undefined' && window.addEventListener) gain.settle = landing();
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => setTimeout(startStage, 0));
+  }
+}
