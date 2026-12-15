@@ -87,18 +87,28 @@ fn both_hooks_and_range_recovery_in_real_processes() {
     let claude = json!({"session_id":"same", "tool_name":"Read", "tool_input":{"file_path":path}});
     let codex = json!({"session_id":"same", "hook_event_name":"PreToolUse", "cwd":root,
         "tool_name":"Bash", "tool_input":{"command":"Get-Content -LiteralPath 'large file.rs'"}});
-    for (client, event) in [("claude", &claude), ("codex", &codex)] {
-        let output = run(root, &["hook", client], Some(event));
-        success(&output);
-        let payload: Value = serde_json::from_slice(&output.stdout).unwrap();
-        let reason = payload["hookSpecificOutput"]["permissionDecisionReason"]
-            .as_str()
-            .unwrap();
-        assert_eq!(payload["hookSpecificOutput"]["permissionDecision"], "deny");
-        assert!(reason.contains("stk clamp:"));
-        assert!(reason.len() < content.len() / 4);
-        assert_eq!(reason.contains("stk read"), client == "codex");
-    }
+    // Claude: the Read goes ahead for the first lines, the outline rides beside it.
+    let output = run(root, &["hook", "claude"], Some(&claude));
+    success(&output);
+    let payload: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let hso = &payload["hookSpecificOutput"];
+    assert!(hso.get("permissionDecision").is_none(), "the read keeps its own permission flow");
+    assert_eq!(hso["updatedInput"]["file_path"], json!(path));
+    assert_eq!(hso["updatedInput"]["limit"], 40);
+    let context = hso["additionalContext"].as_str().unwrap();
+    assert!(context.contains("stk clamp:") && !context.contains("stk read"));
+    assert!(context.len() < content.len() / 4);
+    // Codex: its own read command comes back pointed at a file holding the outline.
+    let output = run(root, &["hook", "codex"], Some(&codex));
+    success(&output);
+    let payload: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(payload["hookSpecificOutput"]["permissionDecision"], "allow");
+    let command = payload["hookSpecificOutput"]["updatedInput"]["command"].as_str().unwrap();
+    let file = command.strip_prefix("Get-Content -LiteralPath '").and_then(|rest| rest.strip_suffix('\'')).expect(command);
+    assert!(Path::new(file).starts_with(root.join("data").join("outlines")), "{file}");
+    let reason = fs::read_to_string(file).unwrap();
+    assert!(reason.contains("stk clamp:") && reason.contains("stk read"));
+    assert!(reason.len() < content.len() / 4);
     let output = run(
         root,
         &[
@@ -123,7 +133,25 @@ fn both_hooks_and_range_recovery_in_real_processes() {
     let repeat = run(root, &["hook", "claude"], Some(&claude));
     assert!(repeat.stdout.is_empty(), "repeat whole-file read passes through");
     let repeat = run(root, &["hook", "codex"], Some(&codex));
-    assert!(String::from_utf8_lossy(&repeat.stdout).contains("stk clamp:"));
+    assert!(repeat.stdout.is_empty(), "an immediate Codex retry passes through");
+    let later = run(root, &["hook", "codex"], Some(&codex));
+    assert!(String::from_utf8_lossy(&later.stdout).contains("outlines"), "a later read gets the outline again");
+}
+
+#[test]
+fn codex_denies_with_the_outline_when_asked() {
+    let dir = testutil::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("large file.rs"), "fn item() {}\n".repeat(3000)).unwrap();
+    fs::write(root.join("config.toml"), "clamp_delivery = 'deny'\n").unwrap();
+    let event = json!({"session_id":"deny", "hook_event_name":"PreToolUse", "cwd":root,
+        "tool_name":"Bash", "tool_input":{"command":"cat 'large file.rs'"}});
+    let output = run(root, &["hook", "codex"], Some(&event));
+    success(&output);
+    let payload: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(payload["hookSpecificOutput"]["permissionDecision"], "deny");
+    assert!(payload["hookSpecificOutput"]["permissionDecisionReason"].as_str().unwrap().contains("stk clamp:"));
+    assert!(!root.join("data").join("outlines").exists(), "no outline file when the outline is the reason");
 }
 
 #[test]

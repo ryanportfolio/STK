@@ -99,17 +99,23 @@ def main():
         finally:
             server.shutdown()
             server.server_close()
-        outputs = {block["tool_use_id"]: block.get("content") for request in requests for message in request.get("messages", [])
+        results = {block["tool_use_id"]: block for request in requests for message in request.get("messages", [])
                    if isinstance(message.get("content"), list) for block in message["content"] if block.get("type") == "tool_result"}
+        outputs = {tool_use_id: block.get("content") for tool_use_id, block in results.items()}
+        seen = json.dumps([request.get("messages", []) for request in requests])
         if args.evidence:
             args.evidence.write_text(json.dumps({"claude_exit": result.returncode, "request_count": len(requests), "tool_outputs": outputs,
                 "stdout": result.stdout, "stderr": result.stderr}, indent=2), encoding="utf-8")
         assert result.returncode == 0, result.stderr + result.stdout
         first = json.dumps(outputs.get("toolu_1"))
         second = json.dumps(outputs.get("toolu_2"))
-        assert "stk clamp:" in first and "fn item_2999" not in first, first
+        # The whole read comes back as a normal result holding only the first
+        # lines, and the model is shown the outline beside it.
+        assert not results["toolu_1"].get("is_error"), first
+        assert "fn item_1()" in first and "fn item_40()" in first and "fn item_41()" not in first, first
+        assert "stk clamp:" in seen and "limit=3000" in seen, "the outline never reached the model"
         assert "fn item_2100() {}" in second and "fn item_2101() {}" in second and "fn item_2102() {}" not in second, second
-        print("PASS: actual Claude loaded the installed hook, suppressed the whole read, and returned the requested range.")
+        print("PASS: actual Claude loaded the installed hook, returned the head with the outline beside it as a normal result, and returned the requested range.")
 
 
 if __name__ == "__main__":

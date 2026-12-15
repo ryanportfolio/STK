@@ -40,17 +40,43 @@ pub fn is_image_pdf_or_notebook(path: &str) -> bool {
 
 /// Full deny payload: header + entries (capped) + footer.
 pub fn generate(path: &str, content: &str, file_bytes: u64, threshold: u64, max_lines: usize) -> String {
-    generate_for(path, content, file_bytes, threshold, max_lines, false)
+    generate_for(path, content, file_bytes, threshold, max_lines, false, None)
 }
 
-pub fn generate_for(path: &str, content: &str, file_bytes: u64, threshold: u64, max_lines: usize, codex: bool) -> String {
+/// Lines of `content` to return ahead of the outline when a clamp is delivered
+/// as a normal Read result: as many whole lines as fit in about 2 KB, between
+/// 1 and 40.
+///
+/// `None` when not even the first line fits (a minified file): a Read cannot
+/// return less than a line, so that file gets the outline alone.
+pub fn head_lines(content: &str) -> Option<usize> {
+    let mut bytes = 0;
+    let mut lines = 0;
+    for line in content.lines().take(40) {
+        bytes += line.len() + 1;
+        if bytes > 2048 {
+            break;
+        }
+        lines += 1;
+    }
+    (lines > 0).then_some(lines)
+}
+
+/// `head`: the Read went ahead for lines 1..=head (Claude, result delivery),
+/// so the text states facts beside that result instead of refusing the call.
+pub fn generate_for(path: &str, content: &str, file_bytes: u64, threshold: u64, max_lines: usize, codex: bool, head: Option<usize>) -> String {
     let total_lines = content.lines().count();
     let kb = file_bytes as f64 / 1024.0;
     let threshold_kb = threshold as f64 / 1024.0;
     let retrieval = if codex { "stk read with --offset and --limit" } else { "Read(file_path, offset, limit)" };
-    let header = format!(
-        "stk clamp: {path}, {kb:.1} KB, {total_lines} lines (threshold {threshold_kb:.0} KB). Outline below;\nfetch only what you need with {retrieval}."
-    );
+    let header = match head {
+        Some(head) => format!(
+            "stk clamp: {path}, {kb:.1} KB, {total_lines} lines (threshold {threshold_kb:.0} KB). This Read returned\nlines 1-{head} only. The outline of the whole file is below; other ranges are available with {retrieval}."
+        ),
+        None => format!(
+            "stk clamp: {path}, {kb:.1} KB, {total_lines} lines (threshold {threshold_kb:.0} KB). Outline below;\nfetch only what you need with {retrieval}."
+        ),
+    };
 
     let mut entries: Vec<String> = entries_for(path, content).iter().map(|e| clip(e)).collect();
 
@@ -64,7 +90,9 @@ pub fn generate_for(path: &str, content: &str, file_bytes: u64, threshold: u64, 
 
     let footer = if codex {
         format!("Fetch a range: stk read <same-file-path> --offset <line> --limit <count>.\nWhole file if needed: stk read <same-file-path> --offset 1 --limit {}.\nUse the original shell path, quoted as appropriate.", total_lines.max(1))
-    } else { format!(
+    } else if head.is_some() { format!(
+        "A symbol's body: Read with offset=<line>, limit=<span>. The whole file: Read with\noffset=1, limit={total_lines}."
+    ) } else { format!(
         "Re-read a symbol's body: Read with offset=<line>, limit=<span>. Whole file only if truly\nneeded: re-Read with offset=1, limit={total_lines}."
     ) };
 

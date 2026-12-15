@@ -39,7 +39,7 @@ The Codex adapter recognizes single-file `cat`, `rtk read`, and `Get-Content` ca
 
 Pipelines, compound commands, shell wrappers, interpolation, globs, multiple paths, and unfamiliar options pass through. Scoped reads such as `Get-Content -TotalCount` also pass through. This release does not intercept Python reads, arbitrary scripts, or MCP reads.
 
-Codex receives an outline and instructions to recover content:
+Codex receives an outline and instructions to recover content. The hook writes the outline to a file under STK's data directory and has Codex run the same read command on that file, so the outline is the command's normal output (Codex 0.131 or later; an older client ignores the change and runs the original read). If that file cannot be written or its path cannot be quoted, the outline arrives as a blocked command.
 
 ```bash
 stk read src/pipeline.ts --offset 143 --limit 40
@@ -48,7 +48,7 @@ stk read src/pipeline.ts --offset 1
 
 Offsets are 1-based. Either range flag bypasses outlining; `--offset 1` returns the entire file. Small and excluded files are returned unchanged. Binary or oversized files that cannot be outlined also pass through. Missing files and zero offsets or limits produce an error. An offset beyond the end of the file returns empty output.
 
-Codex dedup is disabled: subagents can share a session ID, and compaction can discard an earlier outline. Returning the map again preserves access. In Claude, the first whole-file `Read` of a large file gets the outline; asking again for the same unchanged file in the same session returns the whole file. This needs `dedup = true` (the default) and applies to files up to 4 MiB, the hashing limit; larger files get the outline every time, and a `Read` with `offset` and `limit` recovers their content. A scoped read always bypasses the outline.
+Codex dedup is disabled: subagents can share a session ID, and compaction can discard an earlier outline. Returning the map again preserves access. The one exception is an immediate retry: the same unchanged file read whole again within two minutes of its outline passes through. In Claude, the first whole-file `Read` of a large file gets the outline; asking again for the same unchanged file in the same session returns the whole file. This needs `dedup = true` (the default) and applies to files up to 4 MiB, the hashing limit; larger files get the outline every time, and a `Read` with `offset` and `limit` recovers their content. A scoped read always bypasses the outline.
 
 ## Usage
 
@@ -70,12 +70,20 @@ All optional, via `stk`'s config file (path shown by `stk config`):
 ```toml
 clamp_threshold   = 16384      # bytes; files at or below this always pass through
 markdown_clamp_threshold = 51200  # bytes for .md/.markdown; never below clamp_threshold
+clamp_min_lines   = 200        # files with fewer lines pass through, up to 4x their threshold; 0 = off
+clamp_delivery    = "result"   # "result": a normal tool result; "deny": a refused call whose reason is the outline
 outline_max_lines = 80         # cap on outline length
 dedup             = true       # Claude: a repeated whole-file Read passes through; disabled for Codex
 exclude           = ["*.lock"] # globs that always pass through untouched
 ```
 
 `STK_CONFIG_FILE` overrides the configuration file; `STK_DATA_DIR` overrides the session and stats directory. Both support isolated tests.
+
+### How the outline arrives
+
+In Claude Code the hook changes the `Read` so it returns the file's first lines (about 2 KB, at most 40 lines) and adds the outline as context beside that result. The call succeeds; nothing is refused. A file whose first line alone is over 2 KB (a minified bundle) has no usable first lines, so it is refused with the outline as the reason. The hook sends no permission decision, so the read keeps its normal permission flow. In auto mode, which can refuse a read whose input a hook changed, STK falls back to refusing the call with the outline as the reason. `clamp_delivery = "deny"` selects that older behavior everywhere.
+
+The Claude hook is installed for `Read`, `Write`, and `Edit`. It never changes a write or an edit; it only notes the path, so that a whole read of a file the session wrote or edited passes through. The file must also have changed since the attempt, so a failed edit grants nothing. Run `stk init --auto` (or `stk init --claude`) again to pick up the wider matcher; with the old `Read`-only hook everything else still works.
 
 ## Honest limitations
 
@@ -86,6 +94,7 @@ STK reports **bytes avoided**: the file bytes it kept out of context minus the s
 - Net session savings remain unmeasured. Follow-up reads cost tokens and can reduce or erase the bytes avoided.
 - Claude coverage is the native `Read` tool; Codex coverage is the conservative command subset above. Other command output remains [RTK](https://github.com/rtk-ai/rtk)'s job.
 - Stats cover hook decisions. Direct `stk read` calls and follow-up range reads are not counted.
+- With result delivery, `sent_bytes` counts the outline plus the first lines Claude Code reads. Tools that find clamps by looking for refused `Read` calls in transcripts no longer see them.
 
 ### The figures on the public page
 

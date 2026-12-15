@@ -93,7 +93,7 @@ merging into any existing "hooks" object:
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Read",
+        "matcher": "Read|Write|Edit",
         "hooks": [
           { "type": "command", "command": "stk hook claude" }
         ]
@@ -109,6 +109,8 @@ Requirements:
 Tune behavior via %APPDATA%\stk\config.toml (all keys optional):
   clamp_threshold = 16384      # bytes
   markdown_clamp_threshold = 51200  # bytes, .md and .markdown
+  clamp_min_lines = 200        # shorter files pass, up to 4x their threshold
+  clamp_delivery = "result"    # or "deny"
   outline_max_lines = 80
   dedup = true
   exclude = ["*.lock"]
@@ -211,6 +213,14 @@ fn main() {
             println!();
             println!("clamp_threshold   = {}", cfg.clamp_threshold);
             println!("markdown_clamp_threshold = {}", cfg.markdown_clamp_threshold);
+            println!("clamp_min_lines   = {}", cfg.clamp_min_lines);
+            println!(
+                "clamp_delivery    = {}",
+                match cfg.clamp_delivery {
+                    config::Delivery::Result => "result",
+                    config::Delivery::Deny => "deny",
+                }
+            );
             println!("outline_max_lines = {}", cfg.outline_max_lines);
             println!("dedup             = {}", cfg.dedup);
             println!("exclude           = {:?}", cfg.exclude);

@@ -1,5 +1,5 @@
 //! Conservative Codex adapter. Unknown shell syntax always passes through.
-use crate::{config::Config, hook};
+use crate::{config::{Config, Delivery}, hook, store::Store};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -114,7 +114,8 @@ pub fn decide(raw: &str, config: &Config, root: PathBuf) -> Option<String> {
     {
         return None;
     }
-    let path = read_path(event["tool_input"]["command"].as_str()?)?;
+    let command = event["tool_input"]["command"].as_str()?.trim().to_string();
+    let path = read_path(&command)?;
     if config.is_excluded(&path) {
         return None;
     }
@@ -138,14 +139,55 @@ pub fn decide(raw: &str, config: &Config, root: PathBuf) -> Option<String> {
     let path = path.to_str()?;
     // Codex gives subagents the parent session_id. Until a stable agent/context
     // identity exists, returning an outline each time avoids suppressing a map
-    // another agent saw, or one lost during compaction.
+    // another agent saw, or one lost during compaction. The one exception is an
+    // immediate retry of the same read (`hook::CODEX_REPEAT_SECS`).
     let mut config = config.clone();
     config.dedup = false;
     config.clamp_threshold = threshold;
     config.markdown_clamp_threshold = threshold;
     let adapted = json!({"tool_name":"Read", "session_id":format!("codex-{}", event["session_id"].as_str().unwrap_or("unknown")),
         "tool_input":{"file_path":path}});
-    hook::decide_for(&adapted.to_string(), &config, root, true)
+    let clamp = hook::clamp(&adapted.to_string(), &config, root.clone(), true)?;
+    let rewrite = (config.clamp_delivery == Delivery::Result)
+        .then(|| Store::new(root).outline_file(&clamp.text).ok())
+        .flatten()
+        .and_then(|file| same_read(&command, &file.to_string_lossy()));
+    Some(match rewrite {
+        Some(command) => rewrite_json(&command),
+        None => hook::deny_json(&clamp.text),
+    })
+}
+
+/// Rewrite payload: Codex runs `command` in place of the read, so the outline
+/// comes back as that command's normal output. Codex 0.131 and later; an older
+/// client rejects the field and runs the original read.
+pub fn rewrite_json(command: &str) -> String {
+    json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "allow",
+            "updatedInput": { "command": command }
+        }
+    })
+    .to_string()
+}
+
+/// The agent's own read command, pointed at the outline file. Reusing its
+/// program means the replacement runs wherever the original would have, with
+/// nothing new to resolve. `None` when the path cannot sit safely in single
+/// quotes (PowerShell also ends a single-quoted string at a curly quote).
+fn same_read(command: &str, outline_file: &str) -> Option<String> {
+    let path = outline_file.replace('\\', "/");
+    if path.contains(['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}']) || path.chars().any(char::is_control) {
+        return None;
+    }
+    let program = command.split_whitespace().next()?.to_ascii_lowercase();
+    Some(match program.as_str() {
+        "get-content" => format!("Get-Content -LiteralPath '{path}'"),
+        "rtk" => format!("rtk read '{path}'"),
+        "cat" => format!("cat '{path}'"),
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -211,19 +253,41 @@ mod tests {
         let mut event = json!({"session_id":"shared", "hook_event_name":"PreToolUse", "tool_name":"Bash",
             "cwd":dir.path(), "tool_input":{"command":"Get-Content 'large file.rs'"}});
         let root = dir.path().join("store");
-        for _ in 0..2 {
+        // The agent's own command comes back pointed at a file holding the outline.
+        let clamped = |event: &Value| {
             let output: Value = serde_json::from_str(
                 &decide(&event.to_string(), &Config::default(), root.clone()).unwrap(),
             )
             .unwrap();
-            assert_eq!(output["hookSpecificOutput"]["permissionDecision"], "deny");
-            let reason = output["hookSpecificOutput"]["permissionDecisionReason"]
-                .as_str()
-                .unwrap();
+            assert_eq!(output["hookSpecificOutput"]["permissionDecision"], "allow");
+            let command = output["hookSpecificOutput"]["updatedInput"]["command"].as_str().unwrap();
+            let file = command
+                .strip_prefix("Get-Content -LiteralPath '")
+                .and_then(|rest| rest.strip_suffix('\''))
+                .unwrap_or_else(|| panic!("{command}"));
+            assert!(Path::new(file).starts_with(root.join("outlines")), "{file}");
+            let reason = std::fs::read_to_string(file).unwrap();
             assert!(reason.contains("stk clamp:"));
             assert!(reason.contains("stk read"));
             assert!(!reason.contains("Read(file_path"));
-        }
+        };
+        // Asked to deny, it denies, with the same text as the reason.
+        let deny = Config { clamp_delivery: Delivery::Deny, ..Config::default() };
+        let output: Value = serde_json::from_str(
+            &decide(&event.to_string(), &deny, dir.path().join("deny-store")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(output["hookSpecificOutput"]["permissionDecision"], "deny");
+        assert!(output["hookSpecificOutput"]["permissionDecisionReason"].as_str().unwrap().contains("stk read"));
+        clamped(&event);
+        // An immediate retry of the same read gets the file; the read after
+        // that is a new first sight, so subagents sharing the session id and
+        // context lost to compaction still get the outline.
+        assert!(decide(&event.to_string(), &Config::default(), root.clone()).is_none());
+        clamped(&event);
+        // A retry of a changed file is not a retry.
+        std::fs::write(dir.path().join("large file.rs"), "fn other() {}\n".repeat(3000)).unwrap();
+        clamped(&event);
         event["tool_input"]["command"] = json!("Get-Content 'large file.rs' -TotalCount 3");
         assert!(decide(&event.to_string(), &Config::default(), root.clone()).is_none());
         event["tool_input"]["command"] = json!("cat missing.rs");
@@ -231,5 +295,26 @@ mod tests {
         for raw in ["", "{}", "garbage", "null"] {
             assert!(decide(raw, &Config::default(), root.clone()).is_none());
         }
+    }
+
+    #[test]
+    fn rewrite_reuses_the_read_program_and_needs_a_quotable_path() {
+        let file = "C:\\Users\\A B\\AppData\\Local\\stk\\outlines\\ab12.txt";
+        let quoted = "'C:/Users/A B/AppData/Local/stk/outlines/ab12.txt'";
+        for (command, expected) in [
+            ("Get-Content -Raw -Path big.rs", format!("Get-Content -LiteralPath {quoted}")),
+            ("get-content 'big file.rs'", format!("Get-Content -LiteralPath {quoted}")),
+            ("cat -- big.rs", format!("cat {quoted}")),
+            ("rtk read big.rs", format!("rtk read {quoted}")),
+        ] {
+            assert_eq!(same_read(command, file).as_deref(), Some(expected.as_str()), "{command}");
+        }
+        // A quote the shell would end the string at: the caller denies instead.
+        for file in ["C:/Users/O'Brien/stk/outlines/a.txt", "C:/Users/O\u{2019}Brien/stk/outlines/a.txt", "C:/a\nb.txt"] {
+            assert_eq!(same_read("cat big.rs", file), None, "{file}");
+        }
+        assert_eq!(same_read("type big.rs", file), None);
+        let want = r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"command":"cat 'a.txt'"}}}"#;
+        assert_eq!(rewrite_json("cat 'a.txt'"), want);
     }
 }

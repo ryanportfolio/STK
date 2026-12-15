@@ -6,7 +6,7 @@
   <img src="assets/readme/hero-light.svg" width="100%" alt="STK: Session Token Killer. Claude Code and Codex share one outline engine. Large file reads become a map of declarations; targeted reads retrieve the content.">
 </picture>
 
-**One binary for Claude Code and Codex.** STK replaces oversized file reads with line-numbered outlines, so the agent can fetch the parts it needs. Small files and scoped reads pass through.
+**One binary for Claude Code and Codex.** STK replaces oversized file reads with line-numbered outlines, so the agent can fetch the parts it needs. The outline arrives as a normal tool result, not an error. Small files, short files, scoped reads, and files the session wrote pass through.
 
 ## Install
 
@@ -28,7 +28,7 @@ Select a client with `--claude` or `--codex`. Preview with `--dry-run`; remove S
 | Client | Reads intercepted | Repeated large reads |
 | --- | --- | --- |
 | [Claude Code](src/hook.rs) | Native `Read` calls | Asking again for an unchanged file up to 4 MiB returns the whole file (with the default `dedup = true`). |
-| [Codex](src/codex.rs) | Simple `cat`, `rtk read`, and `Get-Content` calls | Returns the outline again, preserving access across subagents and compaction. |
+| [Codex](src/codex.rs) | Simple `cat`, `rtk read`, and `Get-Content` calls | A retry within two minutes returns the whole file. Later reads get the outline again, preserving access across subagents and compaction. |
 
 Codex passes through pipelines, scripts, interpolation, multiple paths, and unfamiliar flags. STK passes through files it cannot analyze. [Exact coverage](docs/usage.md#codex-coverage)
 

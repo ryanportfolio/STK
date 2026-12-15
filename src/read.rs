@@ -64,6 +64,13 @@ pub fn read_to(
     reader.read_to_end(&mut bytes)?;
     if bytes.len() <= OUTLINE_MAX_BYTES as usize && !bytes.contains(&0) {
         if let Ok(text) = std::str::from_utf8(&bytes) {
+            // The hooks' short-file rule: few lines, and not far over the threshold.
+            if cfg.clamp_min_lines > 0
+                && bytes.len() as u64 <= threshold.saturating_mul(4)
+                && text.lines().count() < cfg.clamp_min_lines
+            {
+                return out.write_all(&bytes);
+            }
             writeln!(
                 out,
                 "{}",
@@ -73,7 +80,8 @@ pub fn read_to(
                     bytes.len() as u64,
                     threshold,
                     cfg.outline_max_lines,
-                    true
+                    true,
+                    None
                 )
             )?;
             return Ok(());
@@ -131,5 +139,12 @@ mod tests {
         out.clear();
         read_to(&path, None, None, &cfg, &mut out).unwrap();
         assert_eq!(out, content.as_bytes());
+        // Short in lines and under four times the threshold: whole, like the hooks.
+        let wide = format!("{}\n", "w".repeat(199)).repeat(150);
+        let short = dir.path().join("wide.rs");
+        std::fs::write(&short, &wide).unwrap();
+        out.clear();
+        read_to(&short, None, None, &Config::default(), &mut out).unwrap();
+        assert_eq!(out, wide.as_bytes());
     }
 }

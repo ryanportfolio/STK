@@ -17,7 +17,9 @@ impl Client {
     }
     fn matcher(self) -> &'static str {
         match self {
-            Self::Claude => "Read",
+            // Write and Edit are only noted, never changed: a file the
+            // session wrote is not clamped when it is read back.
+            Self::Claude => "Read|Write|Edit",
             Self::Codex => "Bash",
         }
     }
