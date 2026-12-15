@@ -73,7 +73,8 @@ pub fn read_to(
                     bytes.len() as u64,
                     threshold,
                     cfg.outline_max_lines,
-                    true
+                    true,
+                    None
                 )
             )?;
             return Ok(());

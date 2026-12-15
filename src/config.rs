@@ -13,6 +13,17 @@
 use serde::Deserialize;
 use std::path::PathBuf;
 
+/// How a clamp reaches the agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Delivery {
+    /// As a normal tool result: Claude Code reads the first lines and gets the
+    /// outline beside them; Codex runs `stk outline` in place of the read.
+    Result,
+    /// As a refused tool call whose reason is the outline (the older behavior).
+    Deny,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -22,6 +33,12 @@ pub struct Config {
     /// `clamp_threshold`. Default 50 KiB: skills, plans and design docs are
     /// read whole, so an outline only adds a call.
     pub markdown_clamp_threshold: u64,
+    /// Files with fewer lines than this pass through whole unless they are
+    /// over four times their threshold: an outline of a short file saves
+    /// little and costs a call. Default 200; 0 turns the floor off.
+    pub clamp_min_lines: usize,
+    /// How a clamp is delivered. Default `"result"`.
+    pub clamp_delivery: Delivery,
     /// Hard cap on outline entry lines. Default 80.
     pub outline_max_lines: usize,
     /// Same-session repeat layer: a second whole-file read of an unchanged
@@ -36,6 +53,8 @@ impl Default for Config {
         Config {
             clamp_threshold: 16384,
             markdown_clamp_threshold: 51200,
+            clamp_min_lines: 200,
+            clamp_delivery: Delivery::Result,
             outline_max_lines: 80,
             dedup: true,
             exclude: Vec::new(),
@@ -140,8 +159,13 @@ mod tests {
         assert_eq!(c.clamp_threshold, 16384);
         assert_eq!(c.markdown_clamp_threshold, 51200);
         assert_eq!(c.outline_max_lines, 80);
+        assert_eq!(c.clamp_min_lines, 200);
+        assert_eq!(c.clamp_delivery, Delivery::Result);
         assert!(c.dedup);
         assert!(c.exclude.is_empty());
+        let c: Config = toml::from_str("clamp_delivery = \"deny\"\nclamp_min_lines = 0").unwrap();
+        assert_eq!(c.clamp_delivery, Delivery::Deny);
+        assert_eq!(c.clamp_min_lines, 0);
     }
 
     #[test]

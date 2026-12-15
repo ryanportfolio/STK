@@ -37,6 +37,7 @@ def main():
     parser.add_argument("--codex", default=shutil.which("codex"))
     parser.add_argument("--evidence", type=Path)
     parser.add_argument("--installed-home", type=Path, help="Use existing Codex hooks and persisted trust; stats stay isolated")
+    parser.add_argument("--deny", action="store_true", help="Keep stk off PATH, so the outline arrives as a blocked command")
     args = parser.parse_args()
     if not args.codex:
         parser.error("codex executable not found")
@@ -57,6 +58,11 @@ def main():
         env["CODEX_HOME"] = str(root / ".codex")
         env["STK_DATA_DIR"] = str(root / "data")
         env["STK_CONFIG_FILE"] = str(root / "stk-config.toml")
+        # With this stk first on PATH, the hook has Codex run `stk read` in
+        # place of the whole read. --deny keeps it off PATH: the older refusal.
+        rewrite = not args.deny and not args.installed_home and stk.stem.lower() == "stk"
+        if rewrite:
+            env["PATH"] = str(binary_dir) + os.pathsep + env.get("PATH", "")
         if not args.installed_home:
             subprocess.run([str(executable), "init", "--codex", "--home", temp], env=env, check=True, capture_output=True)
         command1 = "Get-Content -LiteralPath 'large file.rs'" if os.name == "nt" else "cat 'large file.rs'"
@@ -164,6 +170,10 @@ enable_request_compression = false
         second = json.dumps(outputs.get("call_2"))
         assert "stk clamp:" in first, first + result.stderr
         assert "fn item_2999" not in first, "Unclamped full file reached the model"
+        if rewrite:
+            assert "blocked by PreToolUse hook" not in first, "The outline arrived as a blocked command: " + first
+        elif not args.installed_home:
+            assert "blocked by PreToolUse hook" in first, first
         assert "fn item_2100() {}" in second and "fn item_2101() {}" in second, second
         assert "fn item_2102() {}" not in second, second
         print("PASS: actual Codex loaded the installed hook, suppressed the whole read, and returned the exact requested range.")

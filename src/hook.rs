@@ -1,11 +1,13 @@
 //! PreToolUse hook: stdin JSON -> decision.
 //!
 //! Allow = exit 0, no stdout (passthrough).
-//! Deny  = exit 0, stdout JSON with hookSpecificOutput.
+//! Clamp = exit 0, stdout JSON with hookSpecificOutput: by default a changed
+//!         Read input plus the outline as added context, or a deny whose
+//!         reason is the outline (`clamp_delivery = "deny"`, auto mode).
 //! Never exit non-zero for policy decisions; on ANY internal error: allow
 //! (fail-open — the hook must never block a read it cannot analyze).
 
-use crate::config::Config;
+use crate::config::{Config, Delivery};
 use crate::outline;
 use crate::store::{self, SessionRecord, StatRecord, Store};
 use serde::Deserialize;
@@ -20,6 +22,8 @@ struct HookInput {
     session_id: String,
     #[serde(default)]
     tool_name: String,
+    #[serde(default)]
+    permission_mode: Option<String>,
     #[serde(default)]
     tool_input: ToolInput,
 }
@@ -39,7 +43,23 @@ struct ToolInput {
 /// stalls on a multi-hundred-MB text file.
 pub const OUTLINE_MAX_BYTES: u64 = 8 * 1024 * 1024;
 
-/// Build the deny JSON payload (the golden output contract).
+/// Codex has no same-session repeat layer (subagents share the session id), so
+/// a second whole-file read gets the outline again. The one case that is safe
+/// to let through is an immediate retry: the same unchanged file, read whole
+/// again within this many seconds of its clamp.
+pub const CODEX_REPEAT_SECS: u64 = 120;
+
+/// A big file at first sight: what the agent gets in place of it.
+pub struct Clamp {
+    pub file_path: String,
+    /// Header + outline + how to fetch ranges.
+    pub text: String,
+    /// `Some(n)`: let the Read go ahead for lines 1..=n and send `text` beside
+    /// its result. `None`: refuse the call with `text` as the reason.
+    pub head: Option<usize>,
+}
+
+/// Deny payload: the tool call is refused and the reason is the outline.
 pub fn deny_json(reason: &str) -> String {
     json!({
         "hookSpecificOutput": {
@@ -51,18 +71,53 @@ pub fn deny_json(reason: &str) -> String {
     .to_string()
 }
 
-/// Decision result: `None` = allow (no stdout), `Some(json)` = deny payload.
-pub fn decide(raw_input: &str, config: &Config, store_root: PathBuf) -> Option<String> {
-    decide_for(raw_input, config, store_root, false)
+/// Result payload: the Read runs for the first `head` lines and the outline
+/// arrives as context beside its result, so the call is not an error. No
+/// permission decision is sent: the read keeps its normal permission flow.
+pub fn result_json(file_path: &str, head: usize, context: &str) -> String {
+    json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "updatedInput": { "file_path": file_path, "limit": head },
+            "additionalContext": context
+        }
+    })
+    .to_string()
 }
 
-pub fn decide_for(raw_input: &str, config: &Config, store_root: PathBuf, codex: bool) -> Option<String> {
+/// Claude decision: `None` = allow (no stdout), `Some(json)` = clamp payload.
+pub fn decide(raw_input: &str, config: &Config, store_root: PathBuf) -> Option<String> {
+    let clamp = clamp(raw_input, config, store_root, false)?;
+    Some(match clamp.head {
+        Some(head) => result_json(&clamp.file_path, head, &clamp.text),
+        None => deny_json(&clamp.text),
+    })
+}
+
+/// The decision matrix. `None` = allow.
+pub fn clamp(raw_input: &str, config: &Config, store_root: PathBuf, codex: bool) -> Option<Clamp> {
     // Fail-open: malformed stdin -> allow.
     let input: HookInput = serde_json::from_str(raw_input).ok()?;
+    let file_path = input.tool_input.file_path.clone()?;
+
+    // A file the agent writes or edits in this session is one it already
+    // knows: note it, so a later whole read passes through (rule 5).
+    if !codex && matches!(input.tool_name.as_str(), "Write" | "Edit") {
+        let _ = Store::new(store_root).record_session(
+            &input.session_id,
+            &SessionRecord {
+                ts: store::now_ts(),
+                file: file_path,
+                size: 0,
+                hash: String::new(),
+                action: "wrote".into(),
+            },
+        );
+        return None;
+    }
     if input.tool_name != "Read" {
         return None;
     }
-    let file_path = input.tool_input.file_path.clone()?;
 
     // Rule 1: model already scoping with offset/limit — never fight it.
     if input.tool_input.offset.is_some() || input.tool_input.limit.is_some() {
@@ -103,48 +158,73 @@ pub fn decide_for(raw_input: &str, config: &Config, store_root: PathBuf, codex: 
         .as_deref()
         .map(|c| store::sha1_hex(c.as_bytes()))
         .unwrap_or_default();
-
-    // Rule 4: small file -> allow + record hash.
-    let threshold = config.threshold_for(&file_path);
-    if size <= threshold {
+    let note = |action: &str| {
         let _ = store.record_session(
             &input.session_id,
             &SessionRecord {
                 ts: store::now_ts(),
                 file: file_path.clone(),
                 size,
-                hash,
-                action: "allow".into(),
+                hash: hash.clone(),
+                action: action.into(),
             },
         );
+    };
+
+    // Rule 4: small file -> allow + record hash. Small in bytes, or short in
+    // lines and under four times the threshold: an outline of a short file
+    // saves little. The byte ceiling keeps minified one-line files clamped.
+    let threshold = config.threshold_for(&file_path);
+    let short = config.clamp_min_lines > 0
+        && size <= threshold.saturating_mul(4)
+        && content
+            .as_deref()
+            .is_some_and(|c| c.lines().count() < config.clamp_min_lines);
+    if size <= threshold || short {
+        note("allow");
         return None;
     }
 
-    // Rule 5: same path + same content hash already recorded this session ->
-    // allow. The agent already got the outline and still asks for the whole
-    // file, or lost it to compaction; another outline would only cost a call.
-    if config.dedup && !hash.is_empty()
-        && store.latest_hash(&input.session_id, &file_path).as_deref() == Some(hash.as_str()) {
-            let _ = store.record_session(
-                &input.session_id,
-                &SessionRecord {
-                    ts: store::now_ts(),
-                    file: file_path.clone(),
-                    size,
-                    hash,
-                    action: "repeat".into(),
-                },
-            );
+    // Rule 5: the agent already holds this file, or insists on it -> allow.
+    // (a) It wrote or edited the file in this session.
+    // (b) Same path + same content hash already recorded this session: it got
+    //     the outline and still asks for the whole file, or lost it to
+    //     compaction; another outline would only cost a call.
+    // (c) Codex, where (b) is off: an immediate retry of a clamped read.
+    if store.wrote(&input.session_id, &file_path) {
+        note("allow");
+        return None;
+    }
+    if !hash.is_empty() {
+        let repeat = if config.dedup {
+            store.latest_hash(&input.session_id, &file_path).as_deref() == Some(hash.as_str())
+        } else {
+            codex
+                && store.latest(&input.session_id, &file_path).is_some_and(|last| {
+                    last.action == "clamp"
+                        && last.hash == hash
+                        && store::now_ts().saturating_sub(last.ts) <= CODEX_REPEAT_SECS
+                })
+        };
+        if repeat {
+            note("repeat");
             return None;
+        }
     }
 
-    // Rule 6: big file, first sight -> deny with outline.
+    // Rule 6: big file, first sight -> outline.
     // Never read unboundedly: above OUTLINE_MAX_BYTES, allow (fail-open).
-    let text = match content {
-        Some(c) => c,
-        None if size <= OUTLINE_MAX_BYTES => fs::read_to_string(&file_path).ok()?,
+    let text = match content.as_deref() {
+        Some(c) => std::borrow::Cow::Borrowed(c),
+        None if size <= OUTLINE_MAX_BYTES => std::borrow::Cow::Owned(fs::read_to_string(&file_path).ok()?),
         None => return None,
     };
+    // Auto mode can refuse a Read whose input a hook changed, so there the
+    // outline still travels as the deny reason.
+    let head = (!codex
+        && config.clamp_delivery == Delivery::Result
+        && input.permission_mode.as_deref() != Some("auto"))
+    .then(|| outline::head_lines(&text));
     let reason = outline::generate_for(
         &file_path,
         &text,
@@ -152,26 +232,19 @@ pub fn decide_for(raw_input: &str, config: &Config, store_root: PathBuf, codex: 
         threshold,
         config.outline_max_lines,
         codex,
+        head,
     );
-    let _ = store.record_session(
-        &input.session_id,
-        &SessionRecord {
-            ts: store::now_ts(),
-            file: file_path.clone(),
-            size,
-            hash,
-            action: "clamp".into(),
-        },
-    );
+    let head_bytes: usize = text.lines().take(head.unwrap_or(0)).map(|line| line.len() + 1).sum();
+    note("clamp");
     let _ = store.record_stat(&StatRecord {
-                client: if codex { "codex" } else { "claude" }.into(),
+        client: if codex { "codex" } else { "claude" }.into(),
         ts: store::now_ts(),
-        file: file_path,
+        file: file_path.clone(),
         file_bytes: size,
-        sent_bytes: reason.len() as u64,
+        sent_bytes: (reason.len() + head_bytes) as u64,
         kind: "clamp".into(),
     });
-    Some(deny_json(&reason))
+    Some(Clamp { file_path, text: reason, head })
 }
 
 fn read_head(path: &str, n: usize) -> Option<Vec<u8>> {
@@ -192,7 +265,7 @@ fn read_head(path: &str, n: usize) -> Option<Vec<u8>> {
     Some(buf)
 }
 
-/// Entry point for `stk hook claude`: read all of stdin, print deny JSON if any.
+/// Entry point for `stk hook claude`: read all of stdin, print the clamp JSON if any.
 /// Always returns exit code 0.
 pub fn run(codex: bool) -> i32 {
     let mut raw = String::new();
@@ -238,6 +311,10 @@ mod tests {
         Config::default()
     }
 
+    fn deny_cfg() -> Config {
+        Config { clamp_delivery: Delivery::Deny, ..Config::default() }
+    }
+
     #[test]
     fn rule1_offset_or_limit_allows() {
         let dir = tempdir().unwrap();
@@ -280,13 +357,35 @@ mod tests {
     }
 
     #[test]
+    fn rule4_short_file_passes_until_four_times_the_threshold() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().join("store");
+        // 150 long lines, ~30 KiB: over the threshold in bytes, short in lines.
+        let wide = format!("{}\n", "w".repeat(199)).repeat(150);
+        let path = write_file(dir.path(), "wide.rs", wide.as_bytes());
+        assert_eq!(decide(&input_json("s", &path), &cfg(), root.clone()), None);
+        assert!(Store::new(root.clone()).latest_hash("s", &path).is_some());
+        // The floor is a setting, and 0 turns it off.
+        let no_floor = Config { clamp_min_lines: 0, ..Config::default() };
+        assert!(decide(&input_json("off", &path), &no_floor, root.clone()).is_some());
+        // 200 lines is not short.
+        let exact = format!("{}\n", "w".repeat(199)).repeat(200);
+        let path = write_file(dir.path(), "exact.rs", exact.as_bytes());
+        assert!(decide(&input_json("s", &path), &cfg(), root.clone()).is_some());
+        // One minified line over four times the threshold is still clamped.
+        let minified = "m".repeat(16384 * 4 + 1);
+        let path = write_file(dir.path(), "bundle.js", minified.as_bytes());
+        assert!(decide(&input_json("s", &path), &cfg(), root).is_some());
+    }
+
+    #[test]
     fn rule5_repeat_allows_whole_file() {
         let dir = tempdir().unwrap();
         let big = "fn main() {}\n".repeat(3000); // > 16 KiB
         let path = write_file(dir.path(), "big.rs", big.as_bytes());
         let root = dir.path().join("store");
 
-        // First sight: clamp (outline deny).
+        // First sight: clamp (outline).
         let first = decide(&input_json("s5", &path), &cfg(), root.clone()).unwrap();
         assert!(first.contains("stk clamp:"));
         // Second and later sights, unchanged: the whole file passes through.
@@ -304,28 +403,80 @@ mod tests {
     }
 
     #[test]
-    fn rule6_big_file_denies_with_outline() {
+    fn rule5_file_the_session_wrote_passes_through() {
+        let dir = tempdir().unwrap();
+        let big = "fn main() {}\n".repeat(3000);
+        let path = write_file(dir.path(), "mine.rs", big.as_bytes());
+        let other = write_file(dir.path(), "theirs.rs", big.as_bytes());
+        let root = dir.path().join("store");
+        for tool in ["Write", "Edit"] {
+            let session = format!("w-{tool}");
+            let wrote = json!({"session_id": session, "tool_name": tool,
+                "tool_input": {"file_path": path, "content": "x"}})
+            .to_string();
+            assert_eq!(decide(&wrote, &cfg(), root.clone()), None, "{tool} itself is never touched");
+            assert_eq!(decide(&input_json(&session, &path), &cfg(), root.clone()), None, "{tool}");
+            // Only that file, and only that session.
+            assert!(decide(&input_json(&session, &other), &cfg(), root.clone()).is_some());
+        }
+        assert!(decide(&input_json("someone-else", &path), &cfg(), root.clone()).is_some());
+        assert!(Store::new(root).read_stats().iter().all(|stat| stat.file != path || stat.kind == "clamp"));
+    }
+
+    #[test]
+    fn rule6_big_file_reads_its_head_with_the_outline_beside_it() {
         let dir = tempdir().unwrap();
         let big = "fn main() {}\n".repeat(3000);
         let path = write_file(dir.path(), "huge.rs", big.as_bytes());
         let root = dir.path().join("store");
         let out = decide(&input_json("s6", &path), &cfg(), root.clone()).unwrap();
 
-        // Golden JSON contract.
+        // Golden JSON contract: a changed input, context, and no permission decision.
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();
         let hso = &v["hookSpecificOutput"];
         assert_eq!(hso["hookEventName"], "PreToolUse");
-        assert_eq!(hso["permissionDecision"], "deny");
-        let reason = hso["permissionDecisionReason"].as_str().unwrap();
-        assert!(reason.starts_with("stk clamp:"));
-        assert!(reason.contains("offset=1, limit=3000"));
+        assert_eq!(hso["updatedInput"], json!({"file_path": path, "limit": 40}));
+        let context = hso["additionalContext"].as_str().unwrap();
+        assert!(context.starts_with("stk clamp:"));
+        assert!(context.contains("This Read returned\nlines 1-40 only"));
+        assert!(context.contains("offset=1, limit=3000"));
+        assert!(context.chars().count() <= 10_000, "Claude Code caps added context at 10,000 characters");
         assert_eq!(v.as_object().unwrap().len(), 1);
         assert_eq!(hso.as_object().unwrap().len(), 3);
 
-        // Stat recorded.
+        // Stat recorded: the outline plus the lines the Read returns.
         let stats = Store::new(root).read_stats();
         assert_eq!(stats.len(), 1);
         assert_eq!(stats[0].kind, "clamp");
+        assert_eq!(stats[0].sent_bytes as usize, context.len() + 40 * "fn main() {}\n".len());
+        assert!(stats[0].file_bytes > stats[0].sent_bytes);
+    }
+
+    #[test]
+    fn rule6_denies_with_outline_when_asked_or_in_auto_mode() {
+        let dir = tempdir().unwrap();
+        let big = "fn main() {}\n".repeat(3000);
+        let path = write_file(dir.path(), "huge.rs", big.as_bytes());
+        let root = dir.path().join("store");
+        let auto = json!({"session_id": "auto", "tool_name": "Read", "permission_mode": "auto",
+            "tool_input": {"file_path": path}})
+        .to_string();
+        for out in [
+            decide(&input_json("s6", &path), &deny_cfg(), root.clone()).unwrap(),
+            decide(&auto, &cfg(), root.clone()).unwrap(),
+        ] {
+            let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+            let hso = &v["hookSpecificOutput"];
+            assert_eq!(hso["hookEventName"], "PreToolUse");
+            assert_eq!(hso["permissionDecision"], "deny");
+            let reason = hso["permissionDecisionReason"].as_str().unwrap();
+            assert!(reason.starts_with("stk clamp:"));
+            assert!(reason.contains("offset=1, limit=3000"));
+            assert_eq!(v.as_object().unwrap().len(), 1);
+            assert_eq!(hso.as_object().unwrap().len(), 3);
+        }
+        let stats = Store::new(root).read_stats();
+        assert_eq!(stats.len(), 2);
         assert!(stats[0].file_bytes > stats[0].sent_bytes);
     }
 
@@ -351,16 +502,19 @@ mod tests {
     }
 
     #[test]
-    fn golden_deny_json_exact() {
+    fn golden_json_exact() {
         let got = deny_json("why");
         let want = r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"why"}}"#;
+        assert_eq!(got, want);
+        let got = result_json("a.rs", 3, "why");
+        let want = r#"{"hookSpecificOutput":{"additionalContext":"why","hookEventName":"PreToolUse","updatedInput":{"file_path":"a.rs","limit":3}}}"#;
         assert_eq!(got, want);
     }
 
     #[test]
     fn fail_open_on_malformed_stdin() {
         let dir = tempdir().unwrap();
-        for raw in ["", "not json", "{\"tool_name\":", "42", "{\"tool_name\":\"Read\"}"] {
+        for raw in ["", "not json", "{\"tool_name\":", "42", "{\"tool_name\":\"Read\"}", "{\"tool_name\":\"Write\"}"] {
             assert_eq!(decide(raw, &cfg(), dir.path().join("store")), None, "input: {raw:?}");
         }
     }

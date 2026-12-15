@@ -47,6 +47,25 @@ Codex repeated outlines, scoped reads, exclusions, binary pass-through,
 malformed settings, backups, preservation of other hooks, idempotent setup,
 and uninstall.
 
+## Result delivery (2026-12-15)
+
+Verified on Windows with Claude Code 2.1.347, Codex CLI 0.177.4, and Rust 1.96.1,
+using the same local scripted endpoints:
+
+- `scripts/test-claude-runtime.py`: the whole-file `Read` returned lines 1 to 40 as
+  a normal result (no error flag), the outline reached the model beside it, and
+  the next call recovered lines 2100 and 2101.
+- `scripts/test-codex-runtime.py`: with `stk` first on PATH, Codex ran
+  `stk read` in place of the whole read and the outline came back with exit
+  code 0. With `--deny` (stk off PATH) the outline arrived as
+  "Command blocked by PreToolUse hook", as before.
+- `cargo test --offline`: 47 unit tests and 6 executable-level tests passed.
+  `cargo clippy --offline --all-targets -- -D warnings`: passed.
+
+Not verified: Claude Code's auto mode (the hook falls back to a refusal there by
+reading `permission_mode`; no live run), a Codex older than 0.131, and how an
+autonomous model uses the head-plus-outline result.
+
 ## Boundaries
 
 Codex interception covers the simple shell reads listed in the README. It

@@ -22,7 +22,7 @@ pub struct SessionRecord {
     pub file: String,
     pub size: u64,
     pub hash: String,
-    pub action: String, // "allow" | "clamp" | "repeat" (legacy: "dup")
+    pub action: String, // "allow" | "clamp" | "repeat" | "wrote" (legacy: "dup")
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -106,6 +106,22 @@ impl Store {
         latest
     }
 
+    /// Latest record for `file` in this session that carries a content hash.
+    pub fn latest(&self, session_id: &str, file: &str) -> Option<SessionRecord> {
+        let text = fs::read_to_string(self.session_path(session_id)).ok()?;
+        text.lines()
+            .filter_map(|line| serde_json::from_str::<SessionRecord>(line).ok())
+            .rfind(|rec| rec.file == file && !rec.hash.is_empty())
+    }
+
+    /// True when this session wrote or edited `file` through a tool the hook saw.
+    pub fn wrote(&self, session_id: &str, file: &str) -> bool {
+        let Ok(text) = fs::read_to_string(self.session_path(session_id)) else { return false };
+        text.lines()
+            .filter_map(|line| serde_json::from_str::<SessionRecord>(line).ok())
+            .any(|rec| rec.action == "wrote" && rec.file == file)
+    }
+
     /// Delete session files older than `PRUNE_DAYS` (by modified time).
     pub fn prune_old_sessions(&self) {
         let Ok(entries) = fs::read_dir(self.sessions_dir()) else { return };
@@ -174,6 +190,14 @@ mod tests {
 
         // Newer record for same file wins.
         store.record_session("s1", &rec("a.txt", "h3", "clamp")).unwrap();
+        assert_eq!(store.latest_hash("s1", "a.txt").as_deref(), Some("h3"));
+        assert_eq!(store.latest("s1", "a.txt").unwrap().action, "clamp");
+
+        // A write record has no hash: it marks the file and leaves the hash alone.
+        assert!(!store.wrote("s1", "a.txt"));
+        store.record_session("s1", &rec("a.txt", "", "wrote")).unwrap();
+        assert!(store.wrote("s1", "a.txt"));
+        assert!(!store.wrote("s2", "a.txt"));
         assert_eq!(store.latest_hash("s1", "a.txt").as_deref(), Some("h3"));
     }
 

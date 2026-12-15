@@ -8,8 +8,15 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
 fn run(root: &Path, args: &[&str], input: Option<&Value>) -> Output {
+    // Cargo puts the build directory on PATH. Take it off, so the Codex hook
+    // decides as it does for an executable that is not installed as `stk`.
+    let built = Path::new(env!("CARGO_BIN_EXE_stk")).parent().unwrap();
+    let search = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .filter(|entry| entry != built)
+        .collect::<Vec<_>>();
     let mut child = Command::new(env!("CARGO_BIN_EXE_stk"))
         .args(args)
+        .env("PATH", std::env::join_paths(search).unwrap())
         .env("STK_DATA_DIR", root.join("data"))
         .env("STK_CONFIG_FILE", root.join("config.toml"))
         .stdin(Stdio::piped())
@@ -87,18 +94,27 @@ fn both_hooks_and_range_recovery_in_real_processes() {
     let claude = json!({"session_id":"same", "tool_name":"Read", "tool_input":{"file_path":path}});
     let codex = json!({"session_id":"same", "hook_event_name":"PreToolUse", "cwd":root,
         "tool_name":"Bash", "tool_input":{"command":"Get-Content -LiteralPath 'large file.rs'"}});
-    for (client, event) in [("claude", &claude), ("codex", &codex)] {
-        let output = run(root, &["hook", client], Some(event));
-        success(&output);
-        let payload: Value = serde_json::from_slice(&output.stdout).unwrap();
-        let reason = payload["hookSpecificOutput"]["permissionDecisionReason"]
-            .as_str()
-            .unwrap();
-        assert_eq!(payload["hookSpecificOutput"]["permissionDecision"], "deny");
-        assert!(reason.contains("stk clamp:"));
-        assert!(reason.len() < content.len() / 4);
-        assert_eq!(reason.contains("stk read"), client == "codex");
-    }
+    // Claude: the Read goes ahead for the first lines, the outline rides beside it.
+    let output = run(root, &["hook", "claude"], Some(&claude));
+    success(&output);
+    let payload: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let hso = &payload["hookSpecificOutput"];
+    assert!(hso.get("permissionDecision").is_none(), "the read keeps its own permission flow");
+    assert_eq!(hso["updatedInput"]["file_path"], json!(path));
+    assert_eq!(hso["updatedInput"]["limit"], 40);
+    let context = hso["additionalContext"].as_str().unwrap();
+    assert!(context.contains("stk clamp:") && !context.contains("stk read"));
+    assert!(context.len() < content.len() / 4);
+    // Codex: this test binary is not `stk` on PATH, so the outline is the deny reason.
+    let output = run(root, &["hook", "codex"], Some(&codex));
+    success(&output);
+    let payload: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let reason = payload["hookSpecificOutput"]["permissionDecisionReason"]
+        .as_str()
+        .unwrap();
+    assert_eq!(payload["hookSpecificOutput"]["permissionDecision"], "deny");
+    assert!(reason.contains("stk clamp:") && reason.contains("stk read"));
+    assert!(reason.len() < content.len() / 4);
     let output = run(
         root,
         &[
@@ -123,7 +139,55 @@ fn both_hooks_and_range_recovery_in_real_processes() {
     let repeat = run(root, &["hook", "claude"], Some(&claude));
     assert!(repeat.stdout.is_empty(), "repeat whole-file read passes through");
     let repeat = run(root, &["hook", "codex"], Some(&codex));
-    assert!(String::from_utf8_lossy(&repeat.stdout).contains("stk clamp:"));
+    assert!(repeat.stdout.is_empty(), "an immediate Codex retry passes through");
+    let later = run(root, &["hook", "codex"], Some(&codex));
+    assert!(String::from_utf8_lossy(&later.stdout).contains("stk clamp:"));
+}
+
+#[test]
+fn codex_runs_the_outline_as_a_command_when_stk_is_on_path() {
+    let dir = testutil::tempdir().unwrap();
+    let root = dir.path();
+    let bin = root.join("bin");
+    fs::create_dir(&bin).unwrap();
+    let stk = bin.join(if cfg!(windows) { "stk.exe" } else { "stk" });
+    fs::copy(env!("CARGO_BIN_EXE_stk"), &stk).unwrap();
+    let path = root.join("large file.rs");
+    fs::write(&path, "fn item() {}\n".repeat(3000)).unwrap();
+    let event = json!({"session_id":"path", "hook_event_name":"PreToolUse", "cwd":root,
+        "tool_name":"Bash", "tool_input":{"command":"cat 'large file.rs'"}});
+    let mut search = vec![bin.clone()];
+    search.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+    let hook = |config: &str| {
+        fs::write(root.join("config.toml"), config).unwrap();
+        let mut child = Command::new(&stk)
+            .args(["hook", "codex"])
+            .env("PATH", std::env::join_paths(&search).unwrap())
+            .env("STK_DATA_DIR", root.join(format!("data-{}", config.len())))
+            .env("STK_CONFIG_FILE", root.join("config.toml"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(event.to_string().as_bytes()).unwrap();
+        let output = child.wait_with_output().unwrap();
+        success(&output);
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let payload = hook("");
+    let hso = &payload["hookSpecificOutput"];
+    assert_eq!(hso["permissionDecision"], "allow");
+    let command = hso["updatedInput"]["command"].as_str().unwrap();
+    assert!(command.starts_with("stk read '") && command.ends_with("large file.rs'"), "{command}");
+    // The command the hook hands to Codex prints the outline, not the file.
+    let quoted = command.strip_prefix("stk read '").unwrap().strip_suffix('\'').unwrap();
+    let output = run(root, &["read", quoted], None);
+    success(&output);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.starts_with("stk clamp:") && text.contains("--offset 1 --limit 3000"), "{text}");
+    // Asked to deny, it denies.
+    let payload = hook("clamp_delivery = 'deny'\n");
+    assert_eq!(payload["hookSpecificOutput"]["permissionDecision"], "deny");
 }
 
 #[test]

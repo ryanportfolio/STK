@@ -69,7 +69,7 @@
 <!-- sheet:outline:end -->
     </figure>
     <p class="tag gauge" data-gauge aria-hidden="true"><b data-gauge-n>4%</b> of the file's lines carry ink</p>
-    <p class="tag callout" data-callout="strike" aria-hidden="true">Second read of the same file in Codex: the outline, struck again</p>
+    <p class="tag callout" data-callout="strike" aria-hidden="true">A later read of the same file in Codex: the outline, struck again</p>
     <p class="tag callout" data-callout="rule" aria-hidden="true">16 KiB, the threshold</p>
     <p class="tag callout" data-callout="end" aria-hidden="true"><span data-sheet="size">26.9 KiB</span>, the end of the file</p>
   </div>
@@ -88,7 +88,7 @@
 
   <section class="chapter" id="outline" data-section="outline" aria-labelledby="outline-title">
     <h2 class="blind" id="outline-title" data-emboss>What the agent gets</h2>
-    <p>A whole-file read over the threshold gets an outline instead of the file. The threshold is 16 KiB, or 50 KiB for Markdown. STK finds the outline with simple rules for each file type, and no model. Code gives declaration lines and Markdown gives headings, both by pattern matching. JSON is parsed and gives keys to depth 2. Other text gives its first 10 and last 5 lines.</p>
+    <p>A whole-file read over the threshold gets an outline in place of the file. Claude Code gets the first lines of the file with the outline beside them; Codex gets the outline as the output of its command. The threshold is 16 KiB, or 50 KiB for Markdown, and a file under 200 lines passes through until it is four times that size. STK finds the outline with simple rules for each file type, and no model. Code gives declaration lines and Markdown gives headings, both by pattern matching. JSON is parsed and gives keys to depth 2. Other text gives its first 10 and last 5 lines.</p>
     <p class="small">An outline stops at 8192 bytes. For the file on the sheet it is <span data-sheet="marks">32</span> of <span data-sheet="lines">729</span> lines. <span class="scene-note">With the lamp straight overhead the pressing throws no shadow, and those lines are all that shows.</span></p>
     <div class="reading">
       <p class="figure inked" data-fig="outline">~96%</p>
@@ -118,10 +118,10 @@
   <section class="chapter" id="limits" data-section="limits" aria-labelledby="limits-title">
     <h2 class="blind" id="limits-title" data-emboss>Where it falls short</h2>
     <ol class="limits">
-      <li>Sometimes the agent asks for the same whole file again straight away. Codex gets the outline a second time; Claude Code gets the whole file. Either way the first turn bought nothing.</li>
+      <li>Sometimes the agent asks for the same whole file again straight away. It then gets the whole file, so the first turn bought nothing.</li>
       <li>In most clamps the agent reads most of the file back, so many clamps buy little. The gain comes from the few where it reads almost nothing back.</li>
       <li class="later" data-limit="short">The threshold also fires on short files. <span data-short>More than half</span> of the clamps in STK's log hit files under 32 KB. The file on the sheet is one of them<span class="scene-note">: the hairline marks where its first 16 KiB end, and the file ends not far below it</span>.</li>
-      <li>The clamp reaches the agent as a tool error.</li>
+      <li>In Claude Code's auto mode, and in Codex when <code>stk</code> is not on the PATH, the clamp still reaches the agent as a refused tool call.</li>
     </ol>
   </section>
 
@@ -165,7 +165,7 @@ stk init --auto</code></pre>
         <th scope="row">Codex</th>
         <td data-th="Intercepted">Simple <code>cat</code>, <code>Get-Content</code> and <code>rtk read</code> commands</td>
         <td data-th="Fetches a range"><code>stk read --offset --limit</code></td>
-        <td data-th="A repeat read returns">The outline again</td>
+        <td data-th="A repeat read returns">The whole file within two minutes of the outline; after that, the outline again</td>
       </tr>
     </tbody>
   </table>

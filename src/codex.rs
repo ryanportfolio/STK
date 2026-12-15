@@ -1,5 +1,5 @@
 //! Conservative Codex adapter. Unknown shell syntax always passes through.
-use crate::{config::Config, hook};
+use crate::{config::{Config, Delivery}, hook};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -138,14 +138,64 @@ pub fn decide(raw: &str, config: &Config, root: PathBuf) -> Option<String> {
     let path = path.to_str()?;
     // Codex gives subagents the parent session_id. Until a stable agent/context
     // identity exists, returning an outline each time avoids suppressing a map
-    // another agent saw, or one lost during compaction.
+    // another agent saw, or one lost during compaction. The one exception is an
+    // immediate retry of the same read (`hook::CODEX_REPEAT_SECS`).
     let mut config = config.clone();
     config.dedup = false;
     config.clamp_threshold = threshold;
     config.markdown_clamp_threshold = threshold;
     let adapted = json!({"tool_name":"Read", "session_id":format!("codex-{}", event["session_id"].as_str().unwrap_or("unknown")),
         "tool_input":{"file_path":path}});
-    hook::decide_for(&adapted.to_string(), &config, root, true)
+    let clamp = hook::clamp(&adapted.to_string(), &config, root, true)?;
+    let rewrite = (config.clamp_delivery == Delivery::Result)
+        .then(|| outline_command(&clamp.file_path))
+        .flatten();
+    Some(match rewrite {
+        Some(command) => rewrite_json(&command),
+        None => hook::deny_json(&clamp.text),
+    })
+}
+
+/// Rewrite payload: Codex runs `command` in place of the read, so the outline
+/// comes back as that command's normal output. Codex 0.131 and later; an older
+/// client rejects the field and runs the original read.
+pub fn rewrite_json(command: &str) -> String {
+    json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "allow",
+            "updatedInput": { "command": command }
+        }
+    })
+    .to_string()
+}
+
+/// `stk read '<path>'`, which prints the Codex outline for a large file, or
+/// `None` when that command cannot be trusted to run: `stk` must resolve from
+/// PATH to this executable (a bare name is the only spelling valid in both
+/// PowerShell and POSIX shells), and the path must survive single quotes.
+fn outline_command(path: &str) -> Option<String> {
+    let exe = std::env::current_exe().ok()?;
+    let path_var = std::env::var_os("PATH")?;
+    stk_on_path(&exe, &path_var).then_some(())?;
+    quoted_read(path)
+}
+
+fn quoted_read(path: &str) -> Option<String> {
+    (!path.contains(['\'', '\n', '\r'])).then(|| format!("stk read '{path}'"))
+}
+
+fn stk_on_path(exe: &Path, path_var: &std::ffi::OsStr) -> bool {
+    if !exe.file_stem().is_some_and(|stem| stem.eq_ignore_ascii_case("stk")) {
+        return false;
+    }
+    let (Some(dir), Some(name)) = (exe.parent(), exe.file_name()) else { return false };
+    let Ok(dir) = dir.canonicalize() else { return false };
+    // The first PATH entry that holds an `stk` is the one a shell would run.
+    std::env::split_paths(path_var)
+        .find(|entry| entry.join(name).is_file())
+        .and_then(|entry| entry.canonicalize().ok())
+        .is_some_and(|entry| entry == dir)
 }
 
 #[cfg(test)]
@@ -211,7 +261,8 @@ mod tests {
         let mut event = json!({"session_id":"shared", "hook_event_name":"PreToolUse", "tool_name":"Bash",
             "cwd":dir.path(), "tool_input":{"command":"Get-Content 'large file.rs'"}});
         let root = dir.path().join("store");
-        for _ in 0..2 {
+        // The test binary is not `stk` on PATH, so the outline travels as a deny.
+        let clamped = |event: &Value| {
             let output: Value = serde_json::from_str(
                 &decide(&event.to_string(), &Config::default(), root.clone()).unwrap(),
             )
@@ -223,7 +274,16 @@ mod tests {
             assert!(reason.contains("stk clamp:"));
             assert!(reason.contains("stk read"));
             assert!(!reason.contains("Read(file_path"));
-        }
+        };
+        clamped(&event);
+        // An immediate retry of the same read gets the file; the read after
+        // that is a new first sight, so subagents sharing the session id and
+        // context lost to compaction still get the outline.
+        assert!(decide(&event.to_string(), &Config::default(), root.clone()).is_none());
+        clamped(&event);
+        // A retry of a changed file is not a retry.
+        std::fs::write(dir.path().join("large file.rs"), "fn other() {}\n".repeat(3000)).unwrap();
+        clamped(&event);
         event["tool_input"]["command"] = json!("Get-Content 'large file.rs' -TotalCount 3");
         assert!(decide(&event.to_string(), &Config::default(), root.clone()).is_none());
         event["tool_input"]["command"] = json!("cat missing.rs");
@@ -231,5 +291,29 @@ mod tests {
         for raw in ["", "{}", "garbage", "null"] {
             assert!(decide(raw, &Config::default(), root.clone()).is_none());
         }
+    }
+
+    #[test]
+    fn rewrite_needs_stk_first_on_path_and_a_quotable_path() {
+        let dir = tempdir().unwrap();
+        let (first, second, other) = (dir.path().join("first"), dir.path().join("second"), dir.path().join("other"));
+        for folder in [&first, &second, &other] {
+            std::fs::create_dir(folder).unwrap();
+        }
+        let name = if cfg!(windows) { "stk.exe" } else { "stk" };
+        for folder in [&first, &second] {
+            std::fs::write(folder.join(name), b"").unwrap();
+        }
+        std::fs::write(other.join("stk-test"), b"").unwrap();
+        let path_var = std::env::join_paths([&other, &first, &second]).unwrap();
+        assert!(stk_on_path(&first.join(name), &path_var));
+        assert!(!stk_on_path(&second.join(name), &path_var), "another stk comes first on PATH");
+        assert!(!stk_on_path(&other.join("stk-test"), &path_var), "not named stk");
+        assert!(!stk_on_path(&first.join(name), std::ffi::OsStr::new("")));
+
+        assert_eq!(quoted_read("C:\\repo\\a b.rs").as_deref(), Some("stk read 'C:\\repo\\a b.rs'"));
+        assert_eq!(quoted_read("it's.rs"), None);
+        let want = r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"command":"stk read 'a.rs'"}}}"#;
+        assert_eq!(rewrite_json("stk read 'a.rs'"), want);
     }
 }
