@@ -37,7 +37,7 @@ def main():
     parser.add_argument("--codex", default=shutil.which("codex"))
     parser.add_argument("--evidence", type=Path)
     parser.add_argument("--installed-home", type=Path, help="Use existing Codex hooks and persisted trust; stats stay isolated")
-    parser.add_argument("--deny", action="store_true", help="Keep stk off PATH, so the outline arrives as a blocked command")
+    parser.add_argument("--deny", action="store_true", help="Set clamp_delivery = deny, so the outline arrives as a blocked command")
     args = parser.parse_args()
     if not args.codex:
         parser.error("codex executable not found")
@@ -58,11 +58,11 @@ def main():
         env["CODEX_HOME"] = str(root / ".codex")
         env["STK_DATA_DIR"] = str(root / "data")
         env["STK_CONFIG_FILE"] = str(root / "stk-config.toml")
-        # With this stk first on PATH, the hook has Codex run `stk read` in
-        # place of the whole read. --deny keeps it off PATH: the older refusal.
-        rewrite = not args.deny and not args.installed_home and stk.stem.lower() == "stk"
-        if rewrite:
-            env["PATH"] = str(binary_dir) + os.pathsep + env.get("PATH", "")
+        # By default the hook points the read at a file holding the outline, so
+        # it comes back as normal output. --deny selects the older refusal.
+        rewrite = not args.deny and not args.installed_home
+        if args.deny:
+            (root / "stk-config.toml").write_text('clamp_delivery = "deny"\n', encoding="utf-8")
         if not args.installed_home:
             subprocess.run([str(executable), "init", "--codex", "--home", temp], env=env, check=True, capture_output=True)
         command1 = "Get-Content -LiteralPath 'large file.rs'" if os.name == "nt" else "cat 'large file.rs'"

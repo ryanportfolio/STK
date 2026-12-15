@@ -121,7 +121,7 @@
       <li>Sometimes the agent asks for the same whole file again straight away. It then gets the whole file, so the first turn bought nothing.</li>
       <li>In most clamps the agent reads most of the file back, so many clamps buy little. The gain comes from the few where it reads almost nothing back.</li>
       <li class="later" data-limit="short">The threshold also fires on short files. <span data-short>More than half</span> of the clamps in STK's log hit files under 32 KB. The file on the sheet is one of them<span class="scene-note">: the hairline marks where its first 16 KiB end, and the file ends not far below it</span>.</li>
-      <li>In Claude Code's auto mode, and in Codex when <code>stk</code> is not on the PATH, the clamp still reaches the agent as a refused tool call.</li>
+      <li>In Claude Code's auto mode, and for a file whose first line alone is over 2 KB, the clamp still reaches the agent as a refused tool call.</li>
     </ol>
   </section>
 

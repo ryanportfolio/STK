@@ -114,28 +114,42 @@ impl Store {
             .rfind(|rec| rec.file == file && !rec.hash.is_empty())
     }
 
-    /// True when this session wrote or edited `file` through a tool the hook saw.
-    pub fn wrote(&self, session_id: &str, file: &str) -> bool {
-        let Ok(text) = fs::read_to_string(self.session_path(session_id)) else { return false };
+    /// When this session last started a Write or Edit of `file` (the hook runs
+    /// before the tool, so this is an attempt, not proof that it succeeded).
+    pub fn wrote_at(&self, session_id: &str, file: &str) -> Option<u64> {
+        let text = fs::read_to_string(self.session_path(session_id)).ok()?;
         text.lines()
             .filter_map(|line| serde_json::from_str::<SessionRecord>(line).ok())
-            .any(|rec| rec.action == "wrote" && rec.file == file)
+            .rfind(|rec| rec.action == "wrote" && same_path(&rec.file, file))
+            .map(|rec| rec.ts)
     }
 
-    /// Delete session files older than `PRUNE_DAYS` (by modified time).
+    /// Write `text` to `<root>/outlines/<sha1>.txt` and return that path. Codex
+    /// reads this file in place of the big one. Pruned with the session files.
+    pub fn outline_file(&self, text: &str) -> std::io::Result<PathBuf> {
+        let dir = self.root.join("outlines");
+        fs::create_dir_all(&dir)?;
+        let path = dir.join(format!("{}.txt", sha1_hex(text.as_bytes())));
+        fs::write(&path, format!("{text}\n"))?;
+        Ok(path)
+    }
+
+    /// Delete session and outline files older than `PRUNE_DAYS` (by modified time).
     pub fn prune_old_sessions(&self) {
-        let Ok(entries) = fs::read_dir(self.sessions_dir()) else { return };
         let cutoff = std::time::Duration::from_secs(PRUNE_DAYS * 24 * 3600);
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let Ok(meta) = entry.metadata() else { continue };
-            if !meta.is_file() {
-                continue;
-            }
-            if let Ok(modified) = meta.modified() {
-                if let Ok(age) = SystemTime::now().duration_since(modified) {
-                    if age > cutoff {
-                        let _ = fs::remove_file(&path);
+        for dir in [self.sessions_dir(), self.root.join("outlines")] {
+            let Ok(entries) = fs::read_dir(dir) else { continue };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let Ok(meta) = entry.metadata() else { continue };
+                if !meta.is_file() {
+                    continue;
+                }
+                if let Ok(modified) = meta.modified() {
+                    if let Ok(age) = SystemTime::now().duration_since(modified) {
+                        if age > cutoff {
+                            let _ = fs::remove_file(&path);
+                        }
                     }
                 }
             }
@@ -150,6 +164,15 @@ impl Store {
         text.lines()
             .filter_map(|l| serde_json::from_str::<StatRecord>(l).ok())
             .collect()
+    }
+}
+
+/// Two spellings of one path: Windows ignores case and accepts either slash.
+fn same_path(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.replace('/', "\\").to_lowercase() == b.replace('/', "\\").to_lowercase()
+    } else {
+        a == b
     }
 }
 
@@ -194,11 +217,17 @@ mod tests {
         assert_eq!(store.latest("s1", "a.txt").unwrap().action, "clamp");
 
         // A write record has no hash: it marks the file and leaves the hash alone.
-        assert!(!store.wrote("s1", "a.txt"));
+        assert_eq!(store.wrote_at("s1", "a.txt"), None);
         store.record_session("s1", &rec("a.txt", "", "wrote")).unwrap();
-        assert!(store.wrote("s1", "a.txt"));
-        assert!(!store.wrote("s2", "a.txt"));
+        assert!(store.wrote_at("s1", "a.txt").is_some());
+        assert_eq!(store.wrote_at("s1", "A.TXT").is_some(), cfg!(windows));
+        assert_eq!(store.wrote_at("s2", "a.txt"), None);
         assert_eq!(store.latest_hash("s1", "a.txt").as_deref(), Some("h3"));
+
+        // An outline file holds exactly the text, and the same text maps to one file.
+        let file = store.outline_file("stk clamp: x").unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "stk clamp: x\n");
+        assert_eq!(store.outline_file("stk clamp: x").unwrap(), file);
     }
 
     #[test]

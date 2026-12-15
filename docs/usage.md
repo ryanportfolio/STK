@@ -39,7 +39,7 @@ The Codex adapter recognizes single-file `cat`, `rtk read`, and `Get-Content` ca
 
 Pipelines, compound commands, shell wrappers, interpolation, globs, multiple paths, and unfamiliar options pass through. Scoped reads such as `Get-Content -TotalCount` also pass through. This release does not intercept Python reads, arbitrary scripts, or MCP reads.
 
-Codex receives an outline and instructions to recover content. When `stk` on PATH is this executable, the hook has Codex run `stk read <path>` in place of the whole read, so the outline is the command's normal output (Codex 0.131 or later; an older client ignores the change and runs the original read). Otherwise the outline arrives as a blocked command.
+Codex receives an outline and instructions to recover content. The hook writes the outline to a file under STK's data directory and has Codex run the same read command on that file, so the outline is the command's normal output (Codex 0.131 or later; an older client ignores the change and runs the original read). If that file cannot be written or its path cannot be quoted, the outline arrives as a blocked command.
 
 ```bash
 stk read src/pipeline.ts --offset 143 --limit 40
@@ -81,9 +81,9 @@ exclude           = ["*.lock"] # globs that always pass through untouched
 
 ### How the outline arrives
 
-In Claude Code the hook changes the `Read` so it returns the file's first lines (about 2 KB, at most 40 lines) and adds the outline as context beside that result. The call succeeds; nothing is refused. The hook sends no permission decision, so the read keeps its normal permission flow. In auto mode, which can refuse a read whose input a hook changed, STK falls back to refusing the call with the outline as the reason. `clamp_delivery = "deny"` selects that older behavior everywhere.
+In Claude Code the hook changes the `Read` so it returns the file's first lines (about 2 KB, at most 40 lines) and adds the outline as context beside that result. The call succeeds; nothing is refused. A file whose first line alone is over 2 KB (a minified bundle) has no usable first lines, so it is refused with the outline as the reason. The hook sends no permission decision, so the read keeps its normal permission flow. In auto mode, which can refuse a read whose input a hook changed, STK falls back to refusing the call with the outline as the reason. `clamp_delivery = "deny"` selects that older behavior everywhere.
 
-The Claude hook is installed for `Read`, `Write`, and `Edit`. It never changes a write or an edit; it only notes the path, so that a whole read of a file the session wrote or edited passes through. Run `stk init` again to pick up the wider matcher; with the old `Read`-only hook everything else still works.
+The Claude hook is installed for `Read`, `Write`, and `Edit`. It never changes a write or an edit; it only notes the path, so that a whole read of a file the session wrote or edited passes through. The file must also have changed since the attempt, so a failed edit grants nothing. Run `stk init` again to pick up the wider matcher; with the old `Read`-only hook everything else still works.
 
 ## Honest limitations
 

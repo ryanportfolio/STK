@@ -154,10 +154,17 @@ pub fn clamp(raw_input: &str, config: &Config, store_root: PathBuf, codex: bool)
     } else {
         None
     };
-    let hash = content
+    let mut hash = content
         .as_deref()
         .map(|c| store::sha1_hex(c.as_bytes()))
         .unwrap_or_default();
+    // Codex only needs to tell an immediate retry from a changed file, so a
+    // file too big to hash is identified by its size and modified time.
+    if codex && hash.is_empty() {
+        if let Some(modified) = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()) {
+            hash = format!("size-{size}-modified-{}", modified.as_nanos());
+        }
+    }
     let note = |action: &str| {
         let _ = store.record_session(
             &input.session_id,
@@ -191,9 +198,18 @@ pub fn clamp(raw_input: &str, config: &Config, store_root: PathBuf, codex: bool)
     //     the outline and still asks for the whole file, or lost it to
     //     compaction; another outline would only cost a call.
     // (c) Codex, where (b) is off: an immediate retry of a clamped read.
-    if store.wrote(&input.session_id, &file_path) {
-        note("allow");
-        return None;
+    //     The hook saw the attempt, not its outcome, so the file must also
+    //     have changed since: a failed edit leaves the old modified time.
+    if let Some(started) = store.wrote_at(&input.session_id, &file_path) {
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|age| age.as_secs());
+        if modified.is_some_and(|modified| modified >= started) {
+            note("allow");
+            return None;
+        }
     }
     if !hash.is_empty() {
         let repeat = if config.dedup {
@@ -224,7 +240,8 @@ pub fn clamp(raw_input: &str, config: &Config, store_root: PathBuf, codex: bool)
     let head = (!codex
         && config.clamp_delivery == Delivery::Result
         && input.permission_mode.as_deref() != Some("auto"))
-    .then(|| outline::head_lines(&text));
+    .then(|| outline::head_lines(&text))
+    .flatten();
     let reason = outline::generate_for(
         &file_path,
         &text,
@@ -372,10 +389,14 @@ mod tests {
         let exact = format!("{}\n", "w".repeat(199)).repeat(200);
         let path = write_file(dir.path(), "exact.rs", exact.as_bytes());
         assert!(decide(&input_json("s", &path), &cfg(), root.clone()).is_some());
-        // One minified line over four times the threshold is still clamped.
+        // One minified line over four times the threshold is still clamped, and
+        // as a refusal: a Read cannot return less than that one huge line.
         let minified = "m".repeat(16384 * 4 + 1);
         let path = write_file(dir.path(), "bundle.js", minified.as_bytes());
-        assert!(decide(&input_json("s", &path), &cfg(), root).is_some());
+        let out = decide(&input_json("s", &path), &cfg(), root.clone()).unwrap();
+        assert!(out.contains("\"permissionDecision\":\"deny\""), "{out}");
+        let stats = Store::new(root).read_stats();
+        assert!(stats.iter().all(|stat| stat.sent_bytes < stat.file_bytes));
     }
 
     #[test]
@@ -415,6 +436,22 @@ mod tests {
                 "tool_input": {"file_path": path, "content": "x"}})
             .to_string();
             assert_eq!(decide(&wrote, &cfg(), root.clone()), None, "{tool} itself is never touched");
+            // The hook only saw the attempt. A failed edit leaves the file as
+            // it was, older than the attempt, and that read is still clamped.
+            let file = fs::File::options().append(true).open(&path).unwrap();
+            file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60)).unwrap();
+            drop(file);
+            assert!(decide(&input_json(&format!("{session}-failed"), &path), &cfg(), root.clone()).is_some());
+            let failed = json!({"session_id": format!("{session}-failed"), "tool_name": tool,
+                "tool_input": {"file_path": path}}).to_string();
+            assert_eq!(decide(&failed, &cfg(), root.clone()), None);
+            fs::write(&path, format!("{big}// {tool} failed\n")).unwrap();
+            let file = fs::File::options().append(true).open(&path).unwrap();
+            file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60)).unwrap();
+            drop(file);
+            assert!(decide(&input_json(&format!("{session}-failed"), &path), &cfg(), root.clone()).is_some(), "{tool} failed");
+            // The tool then runs and changes the file: the read passes.
+            fs::write(&path, format!("{big}// {tool}\n")).unwrap();
             assert_eq!(decide(&input_json(&session, &path), &cfg(), root.clone()), None, "{tool}");
             // Only that file, and only that session.
             assert!(decide(&input_json(&session, &other), &cfg(), root.clone()).is_some());

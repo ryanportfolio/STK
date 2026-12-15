@@ -53,9 +53,11 @@ Decision logic (in order):
 3. File is binary (NUL byte in first 8KB) or an image/PDF/notebook extension → **allow**.
 4. File size ≤ `clamp_threshold` (default 16 KiB; Markdown uses `markdown_clamp_threshold`,
    default 50 KiB), or fewer than `clamp_min_lines` lines (default 200) and size ≤ four times
-   the threshold → **allow** + record hash in session store.
+   the threshold (and ≤ 4 MiB, the largest file read for this check) → **allow** + record hash
+   in session store.
 5. The agent already holds the file → **allow**: it wrote or edited the file in this session
-   (the hook also matches `Write` and `Edit`, only to note the path); or the same `file_path` +
+   (the hook also matches `Write` and `Edit`, only to note the path, and the file must have
+   changed since that attempt); or the same `file_path` +
    same content hash is already recorded this `session_id` (it got the outline and still asks
    for the whole file, or lost it to compaction; disabled when `dedup = false`); or, in Codex,
    the same unchanged file was clamped at most 120 seconds ago.
@@ -75,20 +77,20 @@ the first lines and the outline is added context, with no permission decision:
 }
 ```
 
-Codex, when `stk` on PATH is this executable: the command is replaced by one that prints the
-outline:
+A file whose first line alone exceeds the 2 KB preview gets deny delivery. Codex: the outline
+is written to `<store>/outlines/<sha1>.txt` and the agent's own read command is pointed at it:
 
 ```json
 {
   "hookSpecificOutput": {
     "hookEventName": "PreToolUse",
     "permissionDecision": "allow",
-    "updatedInput": { "command": "stk read '<path>'" }
+    "updatedInput": { "command": "Get-Content -LiteralPath '<outline file>'" }
   }
 }
 ```
 
-Deny delivery (`clamp_delivery = "deny"`, Claude auto mode, Codex without `stk` on PATH):
+Deny delivery (`clamp_delivery = "deny"`, Claude auto mode, an unusable preview or outline file):
 
 ```json
 {

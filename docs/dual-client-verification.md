@@ -55,9 +55,9 @@ using the same local scripted endpoints:
 - `scripts/test-claude-runtime.py`: the whole-file `Read` returned lines 1 to 40 as
   a normal result (no error flag), the outline reached the model beside it, and
   the next call recovered lines 2100 and 2101.
-- `scripts/test-codex-runtime.py`: with `stk` first on PATH, Codex ran
-  `stk read` in place of the whole read and the outline came back with exit
-  code 0. With `--deny` (stk off PATH) the outline arrived as
+- `scripts/test-codex-runtime.py`: Codex ran its own `Get-Content` on the
+  outline file in place of the whole read and the outline came back with exit
+  code 0. With `--deny` (`clamp_delivery = "deny"`) the outline arrived as
   "Command blocked by PreToolUse hook", as before.
 - `cargo test --offline`: 47 unit tests and 6 executable-level tests passed.
   `cargo clippy --offline --all-targets -- -D warnings`: passed.

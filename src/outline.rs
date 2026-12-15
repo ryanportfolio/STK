@@ -46,17 +46,20 @@ pub fn generate(path: &str, content: &str, file_bytes: u64, threshold: u64, max_
 /// Lines of `content` to return ahead of the outline when a clamp is delivered
 /// as a normal Read result: as many whole lines as fit in about 2 KB, between
 /// 1 and 40.
-pub fn head_lines(content: &str) -> usize {
+///
+/// `None` when not even the first line fits (a minified file): a Read cannot
+/// return less than a line, so that file gets the outline alone.
+pub fn head_lines(content: &str) -> Option<usize> {
     let mut bytes = 0;
     let mut lines = 0;
     for line in content.lines().take(40) {
         bytes += line.len() + 1;
-        if lines > 0 && bytes > 2048 {
+        if bytes > 2048 {
             break;
         }
         lines += 1;
     }
-    lines.max(1)
+    (lines > 0).then_some(lines)
 }
 
 /// `head`: the Read went ahead for lines 1..=head (Claude, result delivery),
