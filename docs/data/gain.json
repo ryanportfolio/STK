@@ -1,9 +1,9 @@
 ﻿{
-    "generated_at":  "2026-12-20T22:19:01Z",
+    "generated_at":  "2026-12-21T19:19:02Z",
     "outline":  {
-                    "clamps":  6519,
+                    "clamps":  6524,
                     "reduction_median":  0.959,
-                    "under_32kb_share":  0.5633
+                    "under_32kb_share":  0.5635
                 },
     "read_back":  {
                       "snapshot_date":  "2026-12-15",
