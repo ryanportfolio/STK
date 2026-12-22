@@ -19,7 +19,8 @@ Store large content manifests and reports separately and link them from state.
 | modules | IDs, dependencies, items it contains, phase, check IDs, attempt count |
 | checks | IDs, status, contract/artifact versions, evidence paths |
 | findings | IDs, scope/check, severity, acceptance impact, observed defect, evidence, resolution |
-| rounds | Reserved attempt number, scope, approach, outcome, report paths, review retries |
+| rounds | Reserved attempt number, wave and candidate IDs, scope, approach, outcome, report paths, review retries |
+| waves | [Wave checkpoint](waves.md#checkpoint) per wave, or path to its record |
 | limits | Total round limit, consumed rounds, user overrides |
 | outcome | in_progress, passed, blocked, or budget_exhausted, with reason |
 | next_action | Exact next step and prerequisites |
@@ -30,7 +31,8 @@ alone does not prove a worker still exists or that its work completed.
 
 Check statuses: `pending`, `passed`, `failed`, `unavailable`, `stale`.
 Module phases: `planned`, `implementing`, `reviewing`, `needs_rework`, `accepted`, `blocked`.
-Reserve a round before its writer starts. An interrupted reserved attempt stays consumed.
+Reserve entire wave (default three attempts) and update counts atomically before launch.
+Interrupted reservations stay consumed. Preserve pre-wave attempt counts on resume.
 An explicit budget of zero permits inspection but no implementation attempt.
 
 ## Identify the actual artifact

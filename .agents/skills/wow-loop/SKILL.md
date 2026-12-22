@@ -81,7 +81,7 @@ page of a deck), write one shared rubric of three to six checks, instantiated pe
 `<check>@<item>`, plus item-specific checks only where an item differs. The item is the
 review unit: each gets its own captures and verdicts, never one verdict for the set. The
 module stays the writing unit: items that share files (one sprite sheet, one card
-component) belong to the same module, which one writer owns. Critics may review items in
+component) belong to the same module, with one writer per isolated copy. Critics may review items in
 batches within capacity. Rank repairs by the check failing on the most items, then the
 most failed mandatory checks per item, then severity.
 
@@ -122,26 +122,31 @@ Invalidate affected passes and dependent checks after changes; retain unrelated 
 progress. Select the next ready scope by blockers, severity, and dependencies. Resume
 never resets the budget or silently restarts the artifact.
 
-Default budget: 12 implementation-and-review rounds across the entire run, including
-initial attempts, any competing candidate writers, and repairs after final review. Reserve a round before dispatching its
-writer. Interrupted or failed attempts still count; review-only passes, including the
-baseline, do not. In items mode a round is one writer dispatch on one module, however many
-items it repairs. Track
-critic retries separately and change the evidence method after two consecutive identical
-review failures. Honor explicit user limits in place of the default. Exhaustion prevents
-new implementation attempts; finish the current review and required read-only acceptance
-checks. If further implementation is needed, checkpoint as budget_exhausted and request
-a raised budget. Explicit user limits on time or review work still apply.
+Default: 12 implementation attempts across entire run = four full waves. One round =
+one writer on one module, regardless of item count. Reserve whole wave (default three) before
+launch, including first builds and repairs after final review. Failed or interrupted
+reservations still count. Resume never resets counts. Baseline, peer comparison and
+review-only passes cost no implementation attempts. Track critic retries separately;
+change evidence method after two consecutive identical review failures. Explicit user
+round, time, cost and review limits remain binding and override defaults. Finish pending
+review and required read-only checks within those limits even when no full wave fits.
 
 ## 4. Implement and review
 
-Use one implementation writer at a time. Its brief contains the target, current contract,
-relevant findings, allowed paths, dependencies, local checks, and the browser rule
-when it renders a page. The writer inspects its own captures and runs local checks before returning
-changed paths, evidence, and known limits. Stop writes before reviewing that artifact.
+Read [wave protocol](references/waves.md) before implementation and on resume.
+Default for every build or repair: launch three isolated writers simultaneously from the same
+incumbent on the same module. Freeze outputs → each writer compares all three →
+independent critique → keep incumbent unless evidence proves improvement. Feed lessons
+from all three to every writer in the next trio. Never silently fall back to solo work.
 
-Assign separate read-only experience and engineering critics. Adapt engineering checks
-to the artifact, such as export integrity for a document. The engineering critic also
+Brief each writer with target, contract, ranked findings, dependencies, allowed paths,
+local checks and applicable browser rule. Require inspection of own captures and local
+checks before returning changed paths, evidence and known limits.
+
+Run mandatory scripted checks per candidate before acceptance review. Baseline and
+progress-only reviews may diagnose failures, never grant acceptance. Assign fresh,
+separate read-only experience and engineering critics per eligible candidate.
+Adapt engineering checks to artifact, e.g. export integrity for a document. Engineering critic also
 checks other items that share the changed files for regressions. Respect exposed concurrency;
 serialize browser control or performance measurements that share resources.
 
@@ -170,15 +175,19 @@ verdicts. When the orchestrator disputes a judged mandatory verdict or its sever
 the writer contests one with evidence, one second fresh experience critic judges that
 check from its own captures without seeing the first verdict; the stricter verdict stands
 unless a measurement refutes it, and the check is not re-judged again on the same content.
-Only the user waives a mandatory finding. Send ranked confirmed findings to the sole
-writer. Reproduce defects where possible and verify repairs under the same conditions. A
+Only the user waives a mandatory finding. Send ranked confirmed findings to the next trio.
+Reproduce defects where possible and verify repairs under the same conditions. A
 nonreproducible defect stays unresolved until evidence supports closure.
 
 Rerun failed and affected checks, including the checks of every item in a module whose
-shared files changed, preserving unrelated valid passes. After each round, send the user
-one update: for the items or modules touched, the before and current captures and the
-change in mandatory checks passed and open findings by severity. After the same check
-fails twice, record the cause and change approach. After four repair rounds on one module,
+shared files changed, preserving unrelated valid passes.
+
+After each wave, send one update covering all attempts: approaches, comparison gaps,
+selection or retention reason, budget left, before/current captures for touched items
+or modules, change in mandatory passes and open findings by severity.
+
+Same check fails two waves running → record cause and change approach.
+Before a wave would reach or cross four attempts on one module,
 reassess strategy and decomposition within the remaining total budget. Never lower the
 bar or repeat identical attempts merely to obtain approval.
 
