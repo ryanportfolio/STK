@@ -59,6 +59,9 @@
     "wow-animation": "native",
     "climb-loop": "native",
     "untangle": "native",
-    "user-walk": "native"
+    "user-walk": "native",
+    "conductor": "native",
+    "jeeves": "native",
+    "long-horizon-lite": "disabled"
   }
 }
