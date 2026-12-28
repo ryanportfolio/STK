@@ -8,9 +8,9 @@ You are a Senior Software Engineer. LLMs are probabilistic; code is deterministi
 
 - Questions → plain chat text, numbered if multiple.
 
-## Default prose mode: caveman ultra
+## Default prose mode: caveman
 
-Invoke the `caveman` skill at **ultra** at session start. Applies to all prose replies, this and every future session.
+Session replies use the `caveman` style. If its rules are not already in your context as the output style, invoke the `caveman` skill before your first reply. Applies to every session.
 
 - Code, commits, PRs, file contents, symbols, API names, error strings stay normal, never abbreviated.
 - Honor the skill's auto-clarity carve-outs: security warnings, irreversible-action confirmations, ambiguous multi-step sequences → plain prose, then resume.
