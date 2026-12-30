@@ -38,11 +38,12 @@ capture conditions, with fixed seeds where needed and tolerances for rendering v
 Interactive and animated work also needs a natural run.
 
 Browser rule, copied into every brief that renders or drives a page:
-- Launch headed Chrome on the real GPU through the repo's placed-Chrome launcher,
-  `launchPlacedChrome()` in `scripts/lib/launch-chrome.mjs`. A headless, minimized, or
+- Launch headed Chrome on the real GPU. A headless, minimized, or
   software-rendered run is never evidence for GPU, WebGL, or animation claims. Static
-  media may render without it. Each parallel subagent launches its own
-  `launchPlacedChrome()` instance; an MCP browser server is shared by the whole
+  media may render without it. Ordinary checks by parallel subagents share
+  one Chrome through `connectSharedChrome()` (`scripts/lib/shared-browser.mjs`), each in
+  its own `browser.newContext()`; `launchPlacedChrome()` is for heavy 3D, frame timing and
+  special launch flags; an MCP browser server is shared by the whole
   session, so only one agent at a time may drive it.
 - Drive: tie every capture to exactly one action on the right page. Find the app's page by
   a marker in its DOM, such as a `data-*` root; zero hits means the target is unknown:
