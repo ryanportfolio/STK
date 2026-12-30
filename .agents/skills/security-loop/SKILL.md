@@ -71,7 +71,7 @@ Codex: inspect the current tools and use the exposed multi-agent tools; spawn ea
 - the agent's role, its assigned work, and the exact files to read;
 - rules 1 to 7 above and the tier rules that apply to it;
 - absolute paths only: every command uses `cd <path> && ...` or `git -C <path>`, because a relative path can resolve against the wrong worktree with no error;
-- for browser checks: headed Chrome through `launchPlacedChrome()` (`scripts/lib/launch-chrome.mjs`) where the repo has it, else `--window-position=-2400,-2400`; always `--mute-audio`; a fresh profile; a local server with dummy data; screenshots where the user's instructions put them, else under `<output>/screenshots/`;
+- for browser checks: its own headed Chrome, never the shared test Chrome (the empty environment and fresh profile rule it out), through `launchPlacedChrome()` (`scripts/lib/launch-chrome.mjs`) where the repo has it, else `--window-position=-2400,-2400`; always `--mute-audio`; a fresh profile; a local server with dummy data; screenshots where the user's instructions put them, else under `<output>/screenshots/`;
 - the result contract: write exactly one JSON object to `<agent root>/result.json` and reply with only that path and one line of status.
 
 The parent parses `result.json`. A missing, malformed, or prose-wrapped result is discarded without repair, and the work goes to a fresh agent if the budget allows.
